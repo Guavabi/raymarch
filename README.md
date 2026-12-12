@@ -27,7 +27,8 @@ Press `⌥Space` to open the launcher. Type an app or command name and press `Re
 | Vault management | `passwords:import`, `passwords:audit`, `passwords:sync`, `passwords:lock` | Import logins, review weak or reused passwords, sync across your tailnet, or lock this device. |
 | Browser autofill | `passwords:browser_setup`, `passwords:sites` | Set up autofill in a Chromium browser or open a saved site. |
 | App removal | `[extensions.uninstall]` | Select an app and press `⌘X`. Review its files before removal. For a Homebrew cask, Raymarch also runs `brew uninstall --zap --force`. |
-| Semantic search | `[extensions.semantic]`, `dictionary:reverse` | Find an app, command, or word by meaning. Both need a local embeddings server. For reverse lookup, set `reverse = true` in `[extensions.dictionary]`. |
+| Words | `words:dictionary`, `words:synonym_search` | Look up definitions or synonyms in the macOS dictionaries. Press Enter to copy a result. |
+| Semantic search | `[extensions.semantic]`, `words:reverse_dictionary` | Find an app, command, or word by meaning. Both need a local embeddings server. For reverse lookup, set `reverse = true` in `[extensions.dictionary]`. |
 | Transcription | `transcribe:record`, `transcribe:history`, `transcribe:models` | Dictate on device, browse past transcripts, or check model downloads. |
 
 **Browser setup.** Run `passwords:browser_setup`. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder shown in Finder. Press `⌘⇧L` to fill the last login used on a site.

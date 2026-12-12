@@ -22,7 +22,8 @@ extension AppDelegate {
             return PanelPrompt(host: extensionHost).fileMode("Choose the Passwords export", "In Passwords: File › Export All Passwords to File.",
                                                              types: ["csv"], button: "Import")
         }
-        // For looking at dictionary:search and dictionary:reverse, with --query.
+        // Preview word lookups with --query.
+        if CommandLine.arguments.contains("--synonyms") { return dictionary.synonymMode }
         if CommandLine.arguments.contains("--dictionary") { return dictionary.searchMode }
         if CommandLine.arguments.contains("--reverse") { return dictionary.reverseMode }
         if CommandLine.arguments.contains("--symbols"), activeExtensions.contains(where: { $0 === symbols }) { return symbols.mode(.emoji) }

@@ -2,7 +2,7 @@ import CoreServices
 import Foundation
 import RaymarchCore
 
-/// Makes the word index of dictionary:reverse: looks every word of a word list up in the macOS
+/// Makes the word index of words:reverse_dictionary: looks every word of a word list up in the macOS
 /// dictionary, has the embedding server give a vector for the definitions of each one it has, and
 /// keeps the vectors in one file.
 enum WordIndexer {

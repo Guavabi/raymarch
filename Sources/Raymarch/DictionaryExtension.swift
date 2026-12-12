@@ -1,12 +1,12 @@
 import AppKit
 import RaymarchCore
 
-/// dictionary:search looks up what you type (or the selected word) in the macOS dictionaries. The list
+/// words:dictionary looks up what you type (or the selected word) in the macOS dictionaries. The list
 /// has the definitions, then the synonyms from a thesaurus, then the origin, each with its part of
 /// speech at the right; the pane beside it has the whole text of the selected one, with its examples.
 /// Choosing a row copies its text.
 ///
-/// dictionary:reverse (reverse = true) goes the other way: it finds the words for a meaning you type,
+/// words:reverse_dictionary (reverse = true) goes the other way: it finds the words for a meaning you type,
 /// with the vectors of an embedding model (WordIndex, WordIndexer). Choosing a word copies it.
 @MainActor
 final class DictionaryExtension: LauncherExtension {
@@ -27,7 +27,7 @@ final class DictionaryExtension: LauncherExtension {
     private var index: WordIndex?
     /// Reads the index from disk, and makes it when there is none and `wanted`.
     private var preparing: Task<Void, Never>?
-    /// dictionary:reverse was opened: an index that is missing is made. Not before, because it takes minutes.
+    /// words:reverse_dictionary was opened: an index that is missing is made. Not before, because it takes minutes.
     private var wanted = false
     private var progress = ""
     private var failure: String?
@@ -67,13 +67,17 @@ final class DictionaryExtension: LauncherExtension {
     func panelDidClose() { last = [] }
 
     var commands: [Command] {
-        var list = [Command(id: "search", title: "search",
-                            withText: useTyped ? { [unowned self] in host.show(searchMode, $0) } : nil) { [unowned self] in
+        var list = [Command(id: "dictionary", title: "dictionary",
+                            withText: useTyped ? { [unowned self] in host.show(searchMode, $0) } : nil, scope: "words") { [unowned self] in
             host.present(searchMode, SelectedText.word(allowCopy: !launcherVisible()))
         }]
+        list.append(Command(id: "synonym_search", title: "synonym_search",
+                            withText: useTyped ? { [unowned self] in host.show(synonymMode, $0) } : nil, scope: "words") { [unowned self] in
+            host.present(synonymMode, SelectedText.word(allowCopy: !launcherVisible()))
+        })
         if reverse {
-            list.append(Command(id: "reverse", title: "reverse",
-                                withText: useTyped ? { [unowned self] in host.show(reverseMode, $0) } : nil) { [unowned self] in
+            list.append(Command(id: "reverse_dictionary", title: "reverse_dictionary",
+                                withText: useTyped ? { [unowned self] in host.show(reverseMode, $0) } : nil, scope: "words") { [unowned self] in
                 host.present(reverseMode, "")
             })
         }
@@ -127,6 +131,33 @@ final class DictionaryExtension: LauncherExtension {
             items.append(row(origin, label: "orig.", id: "o", preview: origin, kind: "Origin", partOfSpeech: nil))
         }
         return items
+    }
+
+    // MARK: Synonyms
+
+    var synonymMode: PanelMode {
+        PanelMode(name: "synonym-search", placeholder: "find synonyms for a word", search: { [unowned self] q in
+            let word = q.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !word.isEmpty else { return .empty }
+            let entry = dictionary.entry(word, definitions: definitions, thesaurus: thesaurus)
+            let matches = DictionaryText.synonymChoices(entry.synonyms, excluding: word)
+            guard !matches.isEmpty else {
+                return PanelResults([PanelItem(title: "No synonyms found for “\(word)”", iconPath: nil, keepsOpen: true) {}])
+            }
+            return PanelResults(count: matches.count) { [unowned self] i in
+                let match = matches[i]
+                return PanelItem(title: match.text, iconPath: nil,
+                                 kind: ItemKind(label: DictionaryText.label(match.partOfSpeech) ?? "syn."),
+                                 detail: { [unowned self] in
+                    let definition = outline(dictionary.entry(match.text, definitions: definitions, thesaurus: thesaurus))
+                    return PanelDetail(id: word + "\u{1}" + match.text,
+                                       preview: .text(definition.isEmpty ? match.text : definition), wrapsWords: true,
+                                       information: [("Synonym of", word, nil)])
+                }, action: copy(match.text))
+            }
+        }, onClose: { [unowned self] in
+            host.root("")
+        }, showsDetail: true, staysOpen: keepOpen)
     }
 
     // MARK: Reverse
@@ -185,7 +216,7 @@ final class DictionaryExtension: LauncherExtension {
                          action: copy(word))
     }
 
-    /// Reads the index made for these settings from disk. Without one, makes it when dictionary:reverse
+    /// Reads the index made for these settings from disk. Without one, makes it when words:reverse_dictionary
     /// is open (`wanted`); the row there shows how far it is.
     private func prepare() {
         preparing?.cancel()
@@ -209,7 +240,7 @@ final class DictionaryExtension: LauncherExtension {
                 ready(made)
             } catch {
                 guard !Task.isCancelled else { return }
-                NSLog("raymarch: dictionary:reverse: \(error)")
+                NSLog("raymarch: words:reverse_dictionary: \(error)")
                 preparing = nil
                 failure = (error as? ConfigError)?.description ?? error.localizedDescription
                 host.refresh(Self.reverseName)

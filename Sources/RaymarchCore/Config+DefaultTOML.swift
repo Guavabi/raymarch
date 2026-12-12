@@ -54,7 +54,7 @@ extension Config {
     # other matches: `import p` finds passwords:import. false = only in the order typed.
     any_word_order = true
     # Commands (by id) that are always listed last when text is typed, also when nothing matches, e.g.
-    # ["ai:self_modify", "dictionary:search", "menu_bar:search"]. Enter on one gives it the typed
+    # ["ai:self_modify", "words:dictionary", "menu_bar:search"]. Enter on one gives it the typed
     # text if it takes text: self_modify starts the agent on it, the others open with it as their search.
     # A script with an argument runs on the typed text, asking first if confirm = true.
     # A command the text matches stays in its place and is not listed twice. A command of an extension
@@ -216,8 +216,9 @@ extension Config {
     "clipboard:typewrite" = "keyboard"
     "symbols:emoji" = "face.smiling"
     "symbols:unicode" = "character.textbox"
-    "dictionary:search" = "book"
-    "dictionary:reverse" = "text.magnifyingglass"
+    "words:dictionary" = "book"
+    "words:synonym_search" = "text.book.closed"
+    "words:reverse_dictionary" = "text.magnifyingglass"
     "raymarch:settings" = "gearshape"
     "raymarch:keybinds" = "keyboard"
     "raymarch:extensions" = "puzzlepiece.extension"
@@ -322,9 +323,10 @@ extension Config {
     # Milliseconds between the keys of clipboard:typewrite; more for a field that drops characters.
     typewrite_delay_ms = 8
 
-    # Dictionary: dictionary:search looks up what you type, or the selected word, in the macOS dictionaries.
+    # Dictionary: words:dictionary looks up what you type, or the selected word, in the macOS dictionaries.
     # The list has the definitions, the synonyms and the origin, with the part of speech short at the right
     # ("adj."); the pane beside it has the whole text of the selected one, with its examples.
+    # words:synonym_search lists individual synonyms from the thesaurus. Enter copies the selected word or phrase.
     # Names are as shown in Dictionary.app's settings; part of a name is enough.
     [extensions.dictionary]
     enabled = true
@@ -332,8 +334,8 @@ extension Config {
     thesaurus = ""       # empty = the first thesaurus found, e.g. "Oxford American Writer’s Thesaurus"
     placeholder = "define a word"
     use_typed = true     # its hotkey, pressed with text typed in the root search, looks up that text; false = the selected word
-    keep_open = true     # dictionary:search and dictionary:reverse stay open when focus moves to another window or app, so you can read while you work there; escape or the hotkey closes them. false = as close_on_focus_loss says
-    # dictionary:reverse finds a word from its meaning: "fear of small spaces" finds claustrophobia. A local
+    keep_open = true     # word lookups stay open when focus moves to another window or app, so you can read while you work there; escape or the hotkey closes them. false = as close_on_focus_loss says
+    # words:reverse_dictionary finds a word from its meaning: "fear of small spaces" finds claustrophobia. A local
     # embedding model compares the typed text with the definitions of each word. Needs an OpenAI-compatible
     # embeddings server on this Mac, e.g. oMLX with EmbeddingGemma 2; nothing leaves the Mac. The first time
     # it opens, each word of reverse_words that the dictionary has is embedded (50,000 words in about 90

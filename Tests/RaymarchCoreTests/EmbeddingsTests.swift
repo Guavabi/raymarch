@@ -143,7 +143,7 @@ import Testing
         #expect(try s.int("reverse_dimensions") == 256)
         #expect(try s.string("reverse_words") == "/usr/share/dict/words")
         #expect(try s.int("reverse_limit") == 30)
-        #expect(Config.standard.commandSymbols["dictionary:reverse"] == "text.magnifyingglass")
+        #expect(Config.standard.commandSymbols["words:reverse_dictionary"] == "text.magnifyingglass")
     }
 
     @Test func settingsHaveDefaults() throws {
