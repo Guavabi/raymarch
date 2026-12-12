@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appHotkeyIndex = [String: KeyCombo](config.appHotkeys.map { ($0.key.lowercased(), $0.value) },
                                         uniquingKeysWith: { first, _ in first })
             catalogStore = nil
+            reminders.combos = reminderCombos
             applyExtensions()
         }
     }
@@ -33,7 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Reminder shortcuts per app path, imported from window manager configs plus [apps.shortcuts].
     var appShortcuts: [String: SuggestedShortcut] = [:] {
-        didSet { catalogStore = nil }
+        didSet {
+            catalogStore = nil
+            reminders.combos = reminderCombos
+        }
     }
     private let reminders = ReminderWatcher()
     let colorPicker = ColorPicker()
@@ -83,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panel.onVisibilityChange = { [weak self] visible in
             guard let self else { return }
-            if visible { reminders.combos = reminderCombos; reminders.start() } else {
+            if visible { reminders.start() } else {
                 reminders.stop()
                 activeExtensions.forEach { $0.panelDidClose() }
                 // Once the close has settled, get the apps list drawn for the next opening.

@@ -92,9 +92,12 @@ extension AppDelegate {
     @discardableResult
     func reloadConfig() -> Bool {
         do {
+            // Reopening normally needs just one stat. Resolve the config location and
+            // create the defaults only on first use or if the file disappeared.
+            if let configURL, let attributes = try? FileManager.default.attributesOfItem(atPath: configURL.path),
+               attributes[.modificationDate] as? Date == configModified { return false }
             let url = try ConfigLocation.ensureExists()
             let modified = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
-            guard url != configURL || modified != configModified else { return false }
             configURL = url
             configModified = modified
             config = try Config.load(from: url)

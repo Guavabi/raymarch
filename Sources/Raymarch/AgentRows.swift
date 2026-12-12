@@ -50,7 +50,7 @@ enum AgentRows {
 }
 
 /// How one agent reads in the launcher, whichever app runs it.
-struct AgentLabel {
+struct AgentLabel: Equatable {
     /// What it is doing: its row's title. A search matches it and `dir`.
     let title: String
     /// The folder it runs in, shown on the right of its row; another name for the place when the folder is not known.
@@ -74,7 +74,7 @@ struct AgentLabel {
 /// from either place; it is in the actions menu, not the footer. close_agent (⌘W), on an agent's row or over
 /// its terminal preview, closes the agent's pane, when the app can. An extension supplies only what differs, as a `Source`.
 @MainActor
-final class AgentList<Agent: Sendable> {
+final class AgentList<Agent: Sendable & Equatable> {
     struct Source {
         /// The app the agents run in, as rows name it: "Rex".
         let name: String
@@ -117,9 +117,9 @@ final class AgentList<Agent: Sendable> {
         let labels: [AgentLabel]
         let index: SearchIndex
 
-        init(_ agents: [Agent], label: (Agent) -> AgentLabel) {
+        init(_ agents: [Agent], labels: [AgentLabel]) {
             self.agents = agents
-            labels = agents.map(label)
+            self.labels = labels
             index = SearchIndex(names: labels.map { $0.dir.isEmpty ? $0.title : $0.title + " " + $0.dir })
         }
     }
@@ -131,7 +131,12 @@ final class AgentList<Agent: Sendable> {
     private var state = State.loading
     /// What the last fetch gave, before `Source.merge`; nil before one and after one that failed.
     private var fetched: [Agent]?
-    private var polling = false
+    private var polling = false {
+        didSet {
+            if !polling { nextPoll?.cancel(); nextPoll = nil }
+        }
+    }
+    private var nextPoll: Task<Void, Never>?
     private var loading = false
     private var modeName: String { source.id + "-agents" }
 
@@ -144,7 +149,21 @@ final class AgentList<Agent: Sendable> {
     /// once, before the next fetch.
     func sourceChanged() {
         let agents = source.merge(fetched ?? [])
-        if fetched != nil || !agents.isEmpty { state = .loaded(Loaded(agents, label: source.label)) }
+        if nextPoll != nil && source.hurry() { schedulePoll() }
+        if fetched != nil || !agents.isEmpty { update(agents) }
+    }
+
+    /// The task or its status can change independently of the terminal. When neither
+    /// changed, keep the index and leave the current search and its rows alone.
+    private func update(_ agents: [Agent]?) {
+        if let agents {
+            let labels = agents.map(source.label)
+            if case .loaded(let current) = state, current.agents == agents, current.labels == labels { return }
+            state = .loaded(Loaded(agents, labels: labels))
+        } else {
+            if case .failed(let message) = state, message == source.stopped { return }
+            state = .failed(source.stopped)
+        }
         host.refresh(modeName)
         if inRoot { host.refresh(AgentRows.rootMode) }
     }
@@ -174,6 +193,7 @@ final class AgentList<Agent: Sendable> {
                 let shown = text ?? "This terminal can't be read"
                 if shown != output { output = shown; host.refresh(messageModeName) }
                 try? await Task.sleep(for: .seconds(1))
+                guard watching == mine else { return }
             }
         }
     }
@@ -309,6 +329,8 @@ final class AgentList<Agent: Sendable> {
 
     private func load() {
         guard !loading else { return }
+        nextPoll?.cancel()
+        nextPoll = nil
         guard let fetch = source.fetch() else { state = .failed(source.missing); return }
         loading = true
         Task { [weak self] in
@@ -317,16 +339,22 @@ final class AgentList<Agent: Sendable> {
             loading = false
             fetched = agents
             let shown = source.merge(agents ?? [])
-            state = agents == nil && shown.isEmpty ? .failed(source.stopped) : .loaded(Loaded(shown, label: source.label))
-            host.refresh(modeName)
-            if inRoot { host.refresh(AgentRows.rootMode) }
-            // Keep the list current while it is open; the wait is in steps, so a hurry that starts in it cuts it short.
-            var waited = 0.0
-            while polling, waited < (source.hurry() ? min(interval, quickInterval) : interval) {
-                try? await Task.sleep(for: .milliseconds(100))
-                waited += 0.1
-            }
-            if polling { load() }
+            update(agents == nil && shown.isEmpty ? nil : shown)
+            schedulePoll()
+        }
+    }
+
+    /// Only one wakeup per poll, even after a quick close and reopen. A new pending
+    /// agent calls sourceChanged(), which can bring this deadline forward.
+    private func schedulePoll() {
+        guard polling else { return }
+        nextPoll?.cancel()
+        let delay = source.hurry() ? min(interval, quickInterval) : interval
+        nextPoll = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, polling else { return }
+            nextPoll = nil
+            load()
         }
     }
 }

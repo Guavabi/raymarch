@@ -173,8 +173,6 @@ final class LauncherPanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
     struct MenuEntry {
         let title: String
         let keys: [String]
-        /// Also offered in the footer; false for ones too obvious to hint, like Open.
-        var inFooter = true
         let run: () -> Void
     }
 

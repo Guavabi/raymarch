@@ -21,6 +21,8 @@ extension AppDelegate {
         /// [aliases] of each hit, and the hit each lowercased alias belongs to.
         let aliases: [[String]]
         let aliasIndex: [String: Int]
+        /// Configured fallback commands in order, with duplicates and unavailable ones removed.
+        let fallbacks: [Int]
         /// Usage bonus per hit, and the order of the list with nothing typed. Usage decays over days,
         /// so these are worked out again only after a launch or once they are a minute old.
         var boosts: [Int] = []
@@ -59,8 +61,12 @@ extension AppDelegate {
             }
             let keys = hits.map { switch $0 { case .app(let a): "app:" + a.path; case .command(let c): "command:" + c.id } }
             let indexByKey = Swift.Dictionary(keys.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+            var seen = Set<Int>()
+            let fallbacks = config.search.fallbacks.compactMap { indexByKey["command:" + $0] }
+                .filter { seen.insert($0).inserted }
             return Catalog(hits: hits, keys: keys, indexByKey: indexByKey,
-                           names: names, index: SearchIndex(names: searchNames), aliases: aliases, aliasIndex: aliasIndex)
+                           names: names, index: SearchIndex(names: searchNames), aliases: aliases, aliasIndex: aliasIndex,
+                           fallbacks: fallbacks)
         }()
         if now.timeIntervalSince(c.rankedAt) > 60 || now < c.rankedAt {
             let ranked = config.search.rankByUsage
@@ -84,7 +90,7 @@ extension AppDelegate {
             let blank = Self.isBlank(q)
             var found = blank ? (config.search.expanded ? catalog.unfiltered : []) : catalog.index.rank(q, boost: catalog.boosts)
             // The item with exactly the typed alias is first, so Enter opens it.
-            if !blank, let hit = catalog.aliasIndex[q.trimmingCharacters(in: .whitespaces).lowercased()] {
+            if !blank, !catalog.aliasIndex.isEmpty, let hit = catalog.aliasIndex[q.trimmingCharacters(in: .whitespaces).lowercased()] {
                 found.removeAll { $0 == hit }
                 found.insert(hit, at: 0)
             }
@@ -92,40 +98,38 @@ extension AppDelegate {
             rootExtra = []
             var lead = activeExtensions.flatMap { $0.lead(for: q) }
             let useAliases = config.search.linkAliases
-            // "alias address" gives the address an alias when it is saved.
-            let aliased = lead.isEmpty && useAliases ? SavedLinks.aliased(from: q) : nil
-            let typed = lead.isEmpty ? aliased?.url ?? WebAddress.url(from: q) : nil
-            var first = typed?.absoluteString
-            if let typed { lead = [urlItem(typed, alias: aliased?.alias)] }
-            // The link with exactly the typed alias is first, so Enter opens it.
-            else if lead.isEmpty, useAliases, let link = links.link(aliased: q), let url = URL(string: link) {
-                lead = [urlItem(url, saved: true)]
-                first = link
+            var first: String?
+            if !blank, lead.isEmpty {
+                // "alias address" gives the address an alias when it is saved.
+                let aliased = useAliases ? SavedLinks.aliased(from: q) : nil
+                if let typed = aliased?.url ?? WebAddress.url(from: q) {
+                    lead = [urlItem(typed, alias: aliased?.alias)]
+                    first = typed.absoluteString
+                } else if useAliases, !links.aliases.isEmpty, let link = links.link(aliased: q), let url = URL(string: link) {
+                    lead = [urlItem(url, saved: true)]
+                    first = link
+                }
             }
             // Saved links matching the text come after the apps and commands; the typed address is already first.
-            let saved = blank ? [] : links.matching(q, aliases: useAliases).filter { $0 != first }.compactMap { link in
+            let saved = blank || links.entries.isEmpty ? [] : links.matching(q, aliases: useAliases).filter { $0 != first }.compactMap { link in
                 URL(string: link).map { urlItem($0, saved: true) }
             }
             let trail = blank ? [] : saved + activeExtensions.flatMap { $0.trail(for: q) } + activeExtensions.flatMap { $0.last(for: q) }
-                + fallbackRows(catalog, typed: q, except: found)
-            return PanelResults(count: lead.count + found.count + trail.count) { [unowned self] i in
+            // Extensions can add catalog hits too. Only after they run do we know which
+            // fallbacks remain. Build their query-specific actions only if they scroll into view.
+            let fallbacks = blank ? [] : catalog.fallbacks.filter { !rootExtra.contains($0) && !found.contains($0) }
+            let text = fallbacks.isEmpty ? "" : q.trimmingCharacters(in: .whitespacesAndNewlines)
+            let end = lead.count + found.count + trail.count
+            return PanelResults(count: end + fallbacks.count) { [unowned self] i in
                 if i < lead.count { return lead[i] }
+                if i >= end {
+                    let hit = fallbacks[i - end]
+                    return item(for: catalog.hits[hit], key: catalog.keys[hit], typed: text)
+                }
                 if i >= lead.count + found.count { return trail[i - lead.count - found.count] }
                 let hit = found[i - lead.count]
                 return row(catalog, hit)
             }
-        }
-    }
-
-    /// search.fallbacks: the rows of its commands, for the end of the list. A command already in `found`
-    /// (the text matches it) has its row there, so it gets none here.
-    private func fallbackRows(_ catalog: Catalog, typed: String, except found: [Int]) -> [PanelItem] {
-        var seen = Set<Int>()
-        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        return config.search.fallbacks.compactMap { id in
-            guard let hit = catalog.indexByKey["command:" + id], seen.insert(hit).inserted,
-                  !found.contains(hit), !rootExtra.contains(hit) else { return nil }
-            return item(for: catalog.hits[hit], key: catalog.keys[hit], typed: text)
         }
     }
 
@@ -165,10 +169,11 @@ extension AppDelegate {
     private func item(for hit: Hit, key: String, typed: String? = nil) -> PanelItem {
         switch hit {
         case .app(let entry):
+            let shortcut = hotkey(for: .app(entry.name))
             var row = PanelItem(title: entry.name, iconPath: entry.path, kind: .application,
-                             shortcut: hotkey(for: .app(entry.name))?.symbols ?? appShortcuts[entry.path]?.keys,
+                             shortcut: shortcut?.symbols ?? appShortcuts[entry.path]?.keys,
                              // A suggested shortcut is marked with the icon of the app that defines it.
-                             shortcutBadge: hotkey(for: .app(entry.name)) == nil ? appShortcuts[entry.path].flatMap { badgePath($0.source) } : nil,
+                             shortcutBadge: shortcut == nil ? appShortcuts[entry.path].flatMap { badgePath($0.source) } : nil,
                              hotkeyTarget: .app(entry.name), restoresFocus: false,
                              quit: { Self.control(entry, $0) },
                              isRunning: { RunningApps.shared.isRunning(entry.path) }) { [unowned self] in
@@ -184,9 +189,10 @@ extension AppDelegate {
             }
             return row
         case .command(let c):
+            let state = c.stateSymbol?()
             var row = PanelItem(title: c.stateTitle?() ?? c.title, iconPath: nil,
-                             symbol: c.stateSymbol?() ?? config.commandSymbols[c.id] ?? c.defaultSymbol ?? "?",
-                             image: c.stateSymbol?() == nil && config.commandSymbols[c.id] == nil ? c.image : nil,
+                             symbol: state ?? config.commandSymbols[c.id] ?? c.defaultSymbol ?? "?",
+                             image: state == nil && config.commandSymbols[c.id] == nil ? c.image : nil,
                              kind: .command,
                              shortcut: (hotkey(for: .command(c.id)) ?? config.launcherHotkeys[c.id])?.symbols,
                              hotkeyTarget: .command(c.id),

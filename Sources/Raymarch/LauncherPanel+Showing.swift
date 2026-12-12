@@ -49,10 +49,6 @@ extension LauncherPanel {
                 let me = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
                 AXUIElementSetAttributeValue(me, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                let front = NSWorkspace.shared.frontmostApplication
-                NSLog("raymarch: frontmost after opening: \(front?.localizedName ?? "none")")
-            }
         }
         makeFirstResponder(input)
         if selectQuery { input.currentEditor()?.selectAll(nil) }
