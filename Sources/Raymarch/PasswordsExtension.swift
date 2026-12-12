@@ -6,7 +6,9 @@ import VaultKit
 /// master password opens, and synced between your devices inside the tailnet. passwords:search lists the
 /// entries; Enter pastes the password, as keepassxc:search does, and ⌘↩ (open_in_app) pastes the user name
 /// (paste_other). passwords:username pastes the user name, and ⌘↩ the password.
-/// Unlock sessions are kept in memory only and expire on inactivity, sleep or screen lock.
+/// A master password unlock lasts unlock_days (7 by default), across sleep, screen lock and restarts: the
+/// vault's key is kept until then in a keychain item that only this app reads without a prompt.
+/// auto_lock_after and lock_on_sleep lock it sooner; passwords:lock locks it now.
 /// The browser extension (passwords:browser_setup) asks this app for the logins of a page through a socket
 /// that only this user can open; passwords:sites lists the pages where it filled one.
 @MainActor
@@ -33,7 +35,16 @@ final class PasswordsExtension: LauncherExtension {
     private var auditUnlocked = false
 
     private var vault: Vault?
-    private var autoLockAfter = 300.0
+    /// auto_lock_after: seconds of inactivity until the vault locks; 0 = never.
+    private var autoLockAfter = 0.0
+    /// unlock_days: how long a master password unlock lasts; 0 = until Raymarch quits, with no key kept.
+    private var unlockDays = 7.0
+    /// lock_on_sleep: sleep, screen lock and a switch of user lock the vault.
+    private var lockOnSleep = false
+    /// When the current unlock ends.
+    private var unlockedUntil = Date.distantFuture
+    /// browser_confirm: Touch ID or the Mac's password for each browser request that reads or changes a login.
+    private let browserConfirm = Flag()
     private var lastActivity = Date.distantPast
     private var lockTimer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -49,18 +60,57 @@ final class PasswordsExtension: LauncherExtension {
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.automaticLock() }
+                MainActor.assumeIsolated { self?.sleepLock() }
             })
         }
         screenObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.automaticLock() } }
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.sleepLock() } }
+    }
+
+    private func sleepLock() {
+        guard lockOnSleep else { return }
+        forget()
+        automaticLock()
+    }
+
+    /// The time the shared session (the browser's) may stay open with no activity.
+    private var sessionTimeout: TimeInterval {
+        let left = max(1, unlockedUntil.timeIntervalSinceNow)
+        return autoLockAfter > 0 ? min(autoLockAfter, left) : left
     }
 
     private func activity() {
         guard vault != nil else { return }
         lastActivity = Date()
-        shared.touch(timeout: autoLockAfter)
+        shared.touch(timeout: sessionTimeout)
+    }
+
+    /// The key that an unlock keeps in the keychain, and when that unlock was made.
+    private struct SavedKey: Codable {
+        var key: Data
+        var unlocked: Date
+    }
+
+    /// Removes the kept key: the next use asks for the master password.
+    private func forget() {
+        if let header = Vault.header(at: directory) { Keychain.delete(service: Self.keychainService, account: header.id.uuidString) }
+    }
+
+    /// Opens the vault with the kept key while its unlock lasts. A key kept by an older version, or one
+    /// that is out of date, is removed.
+    private func restore() -> Bool {
+        guard unlockDays > 0, let header = Vault.header(at: directory) else { return false }
+        let account = header.id.uuidString
+        guard let data = Keychain.readData(service: Self.keychainService, account: account) else { return false }
+        guard let saved = try? JSONDecoder().decode(SavedKey.self, from: data),
+              saved.unlocked <= Date(), Date() < saved.unlocked.addingTimeInterval(unlockDays * 86400),
+              let v = try? Vault.open(at: directory, key: saved.key) else {
+            Keychain.delete(service: Self.keychainService, account: account)
+            return false
+        }
+        use(v, unlocked: saved.unlocked, keep: false)
+        return true
     }
 
     private func automaticLock() {
@@ -86,9 +136,14 @@ final class PasswordsExtension: LauncherExtension {
         pasteOther = try s.bool("paste_other")
         clearAfter = try s.double("clear_after")
         autoLockAfter = try s.double("auto_lock_after")
-        guard autoLockAfter.isFinite, (30...3600).contains(autoLockAfter) else {
-            throw ConfigError("'extensions.passwords.auto_lock_after' must be from 30 to 3600 seconds")
+        guard autoLockAfter == 0 || (30...86400).contains(autoLockAfter) else {
+            throw ConfigError("'extensions.passwords.auto_lock_after' must be 0 or from 30 to 86400 seconds")
         }
+        let days = try s.double("unlock_days")
+        guard (0...365).contains(days) else { throw ConfigError("'extensions.passwords.unlock_days' must be from 0 to 365") }
+        unlockDays = days
+        lockOnSleep = try s.bool("lock_on_sleep")
+        browserConfirm.set(try s.bool("browser_confirm"))
         observeSession()
         placeholder = try s.string("placeholder")
         keepassxcDatabase = try s.path("keepassxc_database")
@@ -109,8 +164,9 @@ final class PasswordsExtension: LauncherExtension {
         }
         browserSettings.set(BrowserSettings(keys: keys, theme: theme))
         if browser { startBridge() } else { stopBridge() }
-        // Remove legacy unattended-unlock keys. No replacement is stored.
-        if let header = Vault.header(at: directory) { Keychain.delete(service: Self.keychainService, account: header.id.uuidString) }
+        if unlockDays == 0 { forget() }
+        // An unlock that lasts opens the vault at once, so the browser and the sync work from the start.
+        if vault == nil { _ = restore() }
     }
 
     func panelDidClose() {
@@ -119,6 +175,7 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     func disable() {
+        forget()
         automaticLock()
         stopBridge()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
@@ -223,13 +280,20 @@ final class PasswordsExtension: LauncherExtension {
     private func ready(_ then: @escaping () -> Void) {
         if unlockSaved() { then(); return }
         if Vault.header(at: directory) == nil { setUp(); return }
-        askUnlock("Unlock until inactivity, sleep or screen lock. The key is kept in memory for this session only.", then)
+        askUnlock(unlockInfo, then)
     }
 
-    /// Reuses only the current in-memory session; never silently unlocks from Keychain.
+    private var unlockInfo: String {
+        guard unlockDays > 0 else { return "Unlock until Raymarch quits. The key is kept in memory only." }
+        let span = unlockDays == 1 ? "1 day" : unlockDays < 1 ? "\(Int(unlockDays * 24)) hours" : "\(Int(unlockDays)) days"
+        return "Unlock for \(span), also across sleep and restarts. The key is kept in this app's keychain item until then."
+    }
+
+    /// The open vault while its unlock lasts, else the kept key (restore).
     private func unlockSaved() -> Bool {
-        guard let vault, !vault.isLocked else { return false }
-        guard Date().timeIntervalSince(lastActivity) < autoLockAfter else { automaticLock(); return false }
+        guard let vault, !vault.isLocked else { return restore() }
+        let idle = autoLockAfter > 0 && Date().timeIntervalSince(lastActivity) >= autoLockAfter
+        guard Date() < unlockedUntil, !idle else { forget(); automaticLock(); return false }
         activity()
         return true
     }
@@ -256,19 +320,27 @@ final class PasswordsExtension: LauncherExtension {
         }
     }
 
-    private func use(_ v: Vault) {
+    /// 'unlocked': when the master password was typed. 'keep': keep the key in the keychain until the
+    /// unlock ends.
+    private func use(_ v: Vault, unlocked: Date = Date(), keep: Bool = true) {
         if let current = vault, current !== v { current.invalidate() }
-        Keychain.delete(service: Self.keychainService, account: v.header.id.uuidString)
+        unlockedUntil = unlockDays > 0 ? unlocked.addingTimeInterval(unlockDays * 86400) : .distantFuture
+        if keep, unlockDays > 0, let data = try? JSONEncoder().encode(SavedKey(key: v.keyData, unlocked: unlocked)) {
+            Keychain.saveData(data, service: Self.keychainService, account: v.header.id.uuidString)
+        } else if keep {
+            Keychain.delete(service: Self.keychainService, account: v.header.id.uuidString)
+        }
         if v.damaged > 0 { NSLog("raymarch: passwords: \(v.damaged) entry files did not open") }
         vault = v
-        shared.set(v, timeout: autoLockAfter)
+        shared.set(v, timeout: sessionTimeout)
         entries = v.entries
         activity()
         lockTimer?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: autoLockAfter > 0 ? 1 : 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if Date().timeIntervalSince(self.lastActivity) >= self.autoLockAfter { self.automaticLock() }
+                guard let self, self.vault != nil else { return }
+                let idle = self.autoLockAfter > 0 && Date().timeIntervalSince(self.lastActivity) >= self.autoLockAfter
+                if idle || Date() >= self.unlockedUntil { self.forget(); self.automaticLock() }
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -299,7 +371,7 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     private func lock() {
-        if let header = Vault.header(at: directory) { Keychain.delete(service: Self.keychainService, account: header.id.uuidString) }
+        forget()
         automaticLock()
         show([Row(title: "The vault is locked: the next use asks for the master password", symbol: "lock")])
     }
@@ -766,9 +838,9 @@ final class PasswordsExtension: LauncherExtension {
                 self?.reload()
                 self?.sync()
             }
-        }, settings: { browserSettings.get() }, authorize: { [weak self] request in
+        }, settings: { browserSettings.get() }, authorize: { [weak self, browserConfirm] request, fromBrowser in
             let session = shared.get()
-            let allowed = BrowserAuthorization.approve(request)
+            let allowed = BrowserAuthorization.approve(request, fromBrowser: fromBrowser, confirm: browserConfirm.get())
             guard allowed, let session, shared.get() === session else { return false }
             if BrowserAuthorization.requiresPresence(request) {
                 Task { @MainActor in
@@ -999,6 +1071,14 @@ private final class SettingsBox: @unchecked Sendable {
     private var settings = BrowserSettings()
     func set(_ new: BrowserSettings) { lock.withLock { settings = new } }
     func get() -> BrowserSettings { lock.withLock { settings } }
+}
+
+/// A setting read from the browser's threads.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    func set(_ new: Bool) { lock.withLock { value = new } }
+    func get() -> Bool { lock.withLock { value } }
 }
 
 /// The tailnet addresses that may sync, read from the listener's thread.

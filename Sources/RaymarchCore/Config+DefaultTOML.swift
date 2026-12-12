@@ -477,7 +477,9 @@ extension Config {
     clear_after = 30     # seconds until the copied password is cleared from the clipboard; 0 = never
     sync = true          # sync with your other devices through Tailscale
     port = 47821         # TCP port of the sync, the same on every device
-    auto_lock_after = 300  # vault inactivity in seconds (30...3600); sleep and screen lock always lock
+    unlock_days = 7      # the master password is asked once in this many days; the unlock lasts across sleep, screen lock and restarts (0 = until quit, key in memory only)
+    auto_lock_after = 0  # also lock after this many seconds of vault inactivity (30...86400); 0 = never
+    lock_on_sleep = false  # also lock on sleep, screen lock and a switch of user
     audit_plaintext = true  # passwords:audit shows the passwords in plain text, and asks for the master password each time it opens
     sync_interval = 300  # seconds between syncs; 0 = only when the vault is used
     browser = true       # answer the browser extension
@@ -488,7 +490,8 @@ extension Config {
     # A changed key works in a page after the page loads again. In the list of logins under a field:
     browser_next = ["down", "ctrl+n"]      # choose the next login
     browser_previous = ["up", "ctrl+p"]    # choose the previous login
-    browser_fill = ["return"]              # fill the chosen login; with none chosen the key goes to the page
+    browser_fill = ["cmd+return"]          # fill the chosen login; with none chosen the key goes to the page. Not "return": forms send on it first
+    browser_confirm = false                # true = Touch ID for each login the browser reads or changes; false = only for a caller that is not a signed browser
     browser_close = ["escape"]             # close the list
     browser_open = ["alt+down"]            # in a login field: show the list again
     # On the bar that asks to save a login or to update its password:
