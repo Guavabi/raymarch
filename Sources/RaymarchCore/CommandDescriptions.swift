@@ -57,7 +57,7 @@ public enum CommandDescriptions {
         "passwords:audit": "Check passwords for weak, reused or leaked ones; security audit",
         "passwords:lock": "Lock the password manager vault",
 
-        "downloads:show_last": "Show the most recently downloaded file in Finder; latest download",
+        "downloads:show_last": "Show the most recently downloaded file; latest download",
         "downloads:show_last_media": "Show the most recently downloaded image or video",
 
         "ai:self_modify": "Ask an AI agent to change Raymarch itself; edit the launcher's code",

@@ -535,6 +535,7 @@ extension Config {
     [extensions.downloads]
     enabled = false
     path = "~/Downloads"
+    use_locator = false  # Reveal the latest download in Locator when available. Media still uses Finder.
     media_paths = ["~/Movies", "~/Pictures"]   # folders searched, with everything under them; a Photos library is not searched
 
     # Wi-Fi: wifi:join lists the networks in range: the connected one first, then saved ones, then the

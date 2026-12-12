@@ -3,6 +3,15 @@ import Testing
 @testable import RaymarchCore
 
 @Suite struct DownloadsTests {
+    @Test func locatorRevealPreservesFileName() throws {
+        let path = "/Users/test/Downloads/a #1 & b+100%?.zip"
+        let url = try #require(Downloads.locatorURL(for: path))
+        #expect(url.scheme == "locator")
+        #expect(url.host == "reveal")
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "path", value: path)])
+        #expect(try Config.standard.extensions["downloads"]?.bool("use_locator") == false)
+    }
+
     @Test func lastIsTheOneAddedLast() {
         let now = Date()
         let entries = [Downloads.Entry(path: "/d/b.zip", added: now), Downloads.Entry(path: "/d/old.pdf", added: now - 60),

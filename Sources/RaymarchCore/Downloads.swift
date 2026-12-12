@@ -3,6 +3,14 @@ import UniformTypeIdentifiers
 
 /// The files in a downloads folder, for downloads:show_last, and the movies and pictures under folders, for downloads:show_last_media.
 public enum Downloads {
+    public static func locatorURL(for path: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "locator"
+        components.host = "reveal"
+        components.queryItems = [URLQueryItem(name: "path", value: path)]
+        return components.url
+    }
+
     public struct Entry: Equatable, Sendable {
         public let path: String
         /// When the file came into the folder.
