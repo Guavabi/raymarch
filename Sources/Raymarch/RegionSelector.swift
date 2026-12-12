@@ -35,10 +35,16 @@ final class RegionSelector {
             window.isReleasedWhenClosed = false
             window.contentView = view
             window.setFrame(frame, display: true)
-            window.makeKeyAndOrderFront(nil)
+            window.acceptsMouseMovedEvents = true
+            window.orderFrontRegardless()
             window.makeFirstResponder(view)
             windows.append(window)
         }
+        // Only the key panel reliably receives cursor updates. Start under the pointer
+        // even when the mouse hasn't moved since the command was invoked.
+        let pointer = NSEvent.mouseLocation
+        (windows.first { $0.frame.contains(pointer) } ?? windows.first)?.makeKey()
+        NSCursor.crosshair.set()
     }
 
     private func end(_ rect: CGRect?) {
@@ -68,7 +74,12 @@ private final class RegionView: NSView {
 
     override func updateTrackingAreas() {
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .cursorUpdate, .mouseMoved, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseEnteredAndExited, .cursorUpdate, .mouseMoved, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        window?.makeKey()
+        NSCursor.crosshair.set()
     }
 
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
