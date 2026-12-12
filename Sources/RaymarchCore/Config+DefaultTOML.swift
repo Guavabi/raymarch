@@ -490,7 +490,7 @@ extension Config {
     # A changed key works in a page after the page loads again. In the list of logins under a field:
     browser_next = ["down", "ctrl+n"]      # choose the next login
     browser_previous = ["up", "ctrl+p"]    # choose the previous login
-    browser_fill = ["cmd+return"]          # fill the chosen login; with none chosen the key goes to the page. Not "return": forms send on it first
+    browser_fill = ["cmd+return"]          # fill the chosen login, else the first one, also with no list shown. Not "return": forms send on it first
     browser_confirm = false                # true = Touch ID for each login the browser reads or changes; false = only for a caller that is not a signed browser
     browser_close = ["escape"]             # close the list
     browser_open = ["alt+down"]            # in a login field: show the list again
