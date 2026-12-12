@@ -478,7 +478,7 @@ extension Config {
     sync = true          # sync with your other devices through Tailscale
     port = 47821         # TCP port of the sync, the same on every device
     auto_lock_after = 300  # vault inactivity in seconds (30...3600); sleep and screen lock always lock
-    audit_plaintext = false  # passwords:audit shows the passwords in plain text, and asks for the master password each time it opens
+    audit_plaintext = true  # passwords:audit shows the passwords in plain text, and asks for the master password each time it opens
     sync_interval = 300  # seconds between syncs; 0 = only when the vault is used
     browser = true       # answer the browser extension
     # true = the extension's list of logins, save bar and popup have the colors, font, border and corners

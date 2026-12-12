@@ -18,14 +18,14 @@ private final class PasswordHarness {
         appearance: { Config.standard.appearance })
     lazy var passwords = PasswordsExtension(host: host)
 
-    func configure(_ directory: URL) throws {
+    func configure(_ directory: URL, plaintext: Bool = false) throws {
         let config = try Config.parse("""
         [extensions.passwords]
         enabled = true
         dir = "\(directory.path)"
         browser = false
         sync = false
-        audit_plaintext = false
+        audit_plaintext = \(plaintext)
         """)
         try passwords.apply(try #require(config.extensions["passwords"]))
     }
@@ -80,6 +80,25 @@ struct PasswordsSecurityTests {
         let saved = try #require((0..<search.count).map { search[$0] }.first { $0.title.hasPrefix("Old Bank") })
         try #require(saved.extraActions.first { $0.title == "Restore to Audit" }).run()
         #expect(try Vault.unlock(at: dir, password: "test").audit().contains { $0.kind == .outdated })
+    }
+
+    @Test func plaintextAuditRevealsPasswordsOnlyAfterUnlocking() async throws {
+        #expect(try Config.standard.extensions["passwords"]?.bool("audit_plaintext") == true)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vault = try Vault.create(at: dir, password: "test", iterations: 1000)
+        _ = try vault.save(Entry(title: "Bank", username: "me", password: "synthetic-old-12!", url: "https://example.com"))
+        _ = try vault.save(Entry(title: "Bank", username: "me", password: "synthetic-new-34!", url: "https://example.com"))
+        let harness = PasswordHarness()
+        try harness.configure(dir, plaintext: true)
+        defer { harness.passwords.disable() }
+        try harness.beginUnlockingAudit()
+        try await harness.waitForAudit()
+        try #require(harness.mode?.search("").first).action()
+        let rows = try #require(harness.mode?.search(""))
+        let titles = (0..<rows.count).map { rows[$0].title }
+        #expect(titles.contains { $0.contains("synthetic-old-12!") })
+        #expect(titles.contains { $0.contains("synthetic-new-34!") })
     }
 
     @Test func lockCancelsPendingUnlockInsteadOfReopeningTheVault() async throws {

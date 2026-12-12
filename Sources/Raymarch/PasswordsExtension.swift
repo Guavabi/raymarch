@@ -28,7 +28,7 @@ final class PasswordsExtension: LauncherExtension {
     private var keepassxcDatabase = "", keepassxcKeyFile = ""
     private var browser = true
     /// audit_plaintext: passwords:audit shows the passwords, and asks for the master password each time it opens.
-    private var auditPlaintext = false
+    private var auditPlaintext = true
     /// The master password was typed for passwords:audit since the launcher opened.
     private var auditUnlocked = false
 
