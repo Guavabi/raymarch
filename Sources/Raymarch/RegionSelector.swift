@@ -7,6 +7,7 @@ final class RegionSelector {
     enum Border { case solid, dashed }
 
     private var windows: [NSWindow] = []
+    private var pointerTimer: Timer?
     private var done: ((CGRect?) -> Void)?
 
     /// `done` gets the rectangle in the coordinates of screencapture -R (points, origin at the top left
@@ -35,24 +36,39 @@ final class RegionSelector {
             window.isReleasedWhenClosed = false
             window.contentView = view
             window.setFrame(frame, display: true)
-            window.acceptsMouseMovedEvents = true
-            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
             windows.append(window)
         }
-        // Only the key panel reliably receives cursor updates. Start under the pointer
-        // even when the mouse hasn't moved since the command was invoked.
-        let pointer = NSEvent.mouseLocation
-        (windows.first { $0.frame.contains(pointer) } ?? windows.first)?.makeKey()
-        NSCursor.crosshair.set()
+
+        // Nonactivating panels may never receive cursor events. Draw from the
+        // global pointer position, including before the first move and during drags.
+        updatePointer()
+        NSCursor.hide()
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePointer() }
+        }
+        pointerTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func updatePointer() {
+        let point = NSEvent.mouseLocation
+        for window in windows {
+            guard let view = window.contentView as? RegionView else { continue }
+            view.pointer = window.frame.contains(point)
+                ? view.convert(window.convertPoint(fromScreen: point), from: nil) : nil
+        }
     }
 
     private func end(_ rect: CGRect?) {
         guard let done else { return }
         self.done = nil
+        pointerTimer?.invalidate()
+        pointerTimer = nil
         windows.forEach { $0.orderOut(nil) }
         windows = []
-        NSCursor.arrow.set()
+        NSCursor.unhide()
         done(rect)
     }
 }
@@ -70,20 +86,31 @@ private final class RegionView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
 
-    override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseEnteredAndExited, .cursorUpdate, .mouseMoved, .inVisibleRect], owner: self))
+    var pointer: NSPoint? {
+        didSet {
+            guard pointer != oldValue else { return }
+            for point in [oldValue, pointer].compactMap({ $0 }) {
+                setNeedsDisplay(NSRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24))
+            }
+        }
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        window?.makeKey()
-        NSCursor.crosshair.set()
+    private func drawPointer() {
+        guard let p = pointer else { return }
+        let cross = NSBezierPath()
+        cross.move(to: NSPoint(x: p.x - 8, y: p.y))
+        cross.line(to: NSPoint(x: p.x + 8, y: p.y))
+        cross.move(to: NSPoint(x: p.x, y: p.y - 8))
+        cross.line(to: NSPoint(x: p.x, y: p.y + 8))
+        cross.lineCapStyle = .round
+        NSColor.black.setStroke()
+        cross.lineWidth = 3
+        cross.stroke()
+        NSColor.white.setStroke()
+        cross.lineWidth = 1
+        cross.stroke()
     }
-
-    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
 
     override func mouseDown(with event: NSEvent) {
         origin = convert(event.locationInWindow, from: nil)
@@ -110,6 +137,7 @@ private final class RegionView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        defer { drawPointer() }
         guard selection.width > 0, selection.height > 0 else { return }
         color.withAlphaComponent(0.08).setFill()
         selection.fill()
