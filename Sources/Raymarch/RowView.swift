@@ -19,6 +19,8 @@ final class LineCache {
     private var attributes: [CFDictionary] = []
     private var lines: [Key: Line] = [:]
 
+    func clear() { lines.removeAll() }
+
     func addStyle(font: NSFont, color: NSColor) -> Int {
         attributes.append([kCTFontAttributeName as String: font,
                            kCTForegroundColorAttributeName as String: color.cgColor] as CFDictionary)

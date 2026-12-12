@@ -96,9 +96,9 @@ EOF
 
 IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk 'NR==1 && $2 ~ /^[0-9A-F]+$/ {print $2}')}
 case "${IDENTITY:-self}" in
-  self) self_signed; codesign --force --sign "$SELF_NAME" --keychain "$KEYCHAIN" "$APP" ;;
+  self) self_signed; codesign --force --options runtime --sign "$SELF_NAME" --keychain "$KEYCHAIN" "$APP" ;;
   -)    echo "bundle: signing ad hoc (permissions reset on every install)" >&2
-        codesign --force --sign - "$APP" ;;
-  *)    codesign --force --sign "$IDENTITY" "$APP" ;;
+        codesign --force --options runtime --sign - "$APP" ;;
+  *)    codesign --force --options runtime --sign "$IDENTITY" "$APP" ;;
 esac
 echo "$APP"

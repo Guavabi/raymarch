@@ -6,7 +6,7 @@ import VaultKit
 /// master password opens, and synced between your devices inside the tailnet. passwords:search lists the
 /// entries; Enter pastes the password, as keepassxc:search does, and ⌘↩ (open_in_app) pastes the user name
 /// (paste_other). passwords:username pastes the user name, and ⌘↩ the password.
-/// The vault's key lives in the keychain, so the master password is asked for once on each device.
+/// Unlock sessions are kept in memory only and expire on inactivity, sleep or screen lock.
 /// The browser extension (passwords:browser_setup) asks this app for the logins of a page through a socket
 /// that only this user can open; passwords:sites lists the pages where it filled one.
 @MainActor
@@ -28,15 +28,47 @@ final class PasswordsExtension: LauncherExtension {
     private var keepassxcDatabase = "", keepassxcKeyFile = ""
     private var browser = true
     /// audit_plaintext: passwords:audit shows the passwords, and asks for the master password each time it opens.
-    private var auditPlaintext = true
+    private var auditPlaintext = false
     /// The master password was typed for passwords:audit since the launcher opened.
     private var auditUnlocked = false
 
     private var vault: Vault?
+    private var autoLockAfter = 300.0
+    private var lastActivity = Date.distantPast
+    private var lockTimer: Timer?
+    private var observers: [NSObjectProtocol] = []
+    private var screenObserver: NSObjectProtocol?
+    private var sessionGeneration = UUID()
     /// The vault's entries that are not deleted, by title.
     private var entries: [Entry] = []
 
     init(host: ExtensionHost) { self.host = host }
+
+    private func observeSession() {
+        guard observers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.automaticLock() }
+            })
+        }
+        screenObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.automaticLock() } }
+    }
+
+    private func activity() {
+        guard vault != nil else { return }
+        lastActivity = Date()
+        shared.touch(timeout: autoLockAfter)
+    }
+
+    private func automaticLock() {
+        sessionGeneration = UUID() // cancels pending unlock/setup callbacks as well
+        close()
+        SecretClipboard.clearOwned()
+        host.clearSecrets()
+    }
 
     func apply(_ s: ExtensionSettings) throws {
         let dir = try s.path("dir")
@@ -53,6 +85,11 @@ final class PasswordsExtension: LauncherExtension {
         paste = try s.bool("paste")
         pasteOther = try s.bool("paste_other")
         clearAfter = try s.double("clear_after")
+        autoLockAfter = try s.double("auto_lock_after")
+        guard autoLockAfter.isFinite, (30...3600).contains(autoLockAfter) else {
+            throw ConfigError("'extensions.passwords.auto_lock_after' must be from 30 to 3600 seconds")
+        }
+        observeSession()
         placeholder = try s.string("placeholder")
         keepassxcDatabase = try s.path("keepassxc_database")
         keepassxcKeyFile = try s.path("keepassxc_key_file")
@@ -72,15 +109,22 @@ final class PasswordsExtension: LauncherExtension {
         }
         browserSettings.set(BrowserSettings(keys: keys, theme: theme))
         if browser { startBridge() } else { stopBridge() }
-        // With the key in the keychain the vault opens with no question, so it syncs from the start.
-        _ = unlockSaved()
+        // Remove legacy unattended-unlock keys. No replacement is stored.
+        if let header = Vault.header(at: directory) { Keychain.delete(service: Self.keychainService, account: header.id.uuidString) }
     }
 
-    func panelDidClose() { auditUnlocked = false }
+    func panelDidClose() {
+        auditUnlocked = false
+        if vault == nil { sessionGeneration = UUID() }
+    }
 
     func disable() {
-        close()
+        automaticLock()
         stopBridge()
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observers.removeAll()
+        if let screenObserver { DistributedNotificationCenter.default().removeObserver(screenObserver) }
+        screenObserver = nil
     }
 
     var commands: [Command] {
@@ -151,6 +195,7 @@ final class PasswordsExtension: LauncherExtension {
                     let verb = paste ? "Paste" : "Copy"
                     item.openInApp = (wanted == .password ? "\(verb) User Name" : "\(verb) Password", { [unowned self] in fill(other, paste: paste) })
                 }
+                item.extraActions = auditActions(e) { [unowned self] in host.refresh(Self.searchName) }
                 return item
             }
         } onClose: { [unowned self] in
@@ -159,7 +204,7 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     private func fill(_ text: String, paste: Bool) {
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, unlockSaved(), vault?.isLocked == false else { return }
         SecretClipboard.copy(text, clearAfter: clearAfter)
         if paste { host.paste() }
     }
@@ -171,50 +216,75 @@ final class PasswordsExtension: LauncherExtension {
 
     // MARK: Unlocking
 
-    private var prompt: PanelPrompt { PanelPrompt(host: host) }
+    private var prompt: PanelPrompt { PanelPrompt(host: host, namespace: "passwords") }
 
     /// Runs 'then' with the vault open. A locked one asks for the master password first, in the
     /// launcher; with no vault on this device, the setup starts and 'then' does not run.
     private func ready(_ then: @escaping () -> Void) {
         if unlockSaved() { then(); return }
         if Vault.header(at: directory) == nil { setUp(); return }
-        askUnlock("Raymarch keeps the vault's key in your keychain. This is asked once.", then)
+        askUnlock("Unlock until inactivity, sleep or screen lock. The key is kept in memory for this session only.", then)
     }
 
-    /// Opens the vault with the key in the keychain; false when the key is not there.
+    /// Reuses only the current in-memory session; never silently unlocks from Keychain.
     private func unlockSaved() -> Bool {
-        if vault != nil { return true }
-        guard let header = Vault.header(at: directory),
-              let saved = Keychain.read(service: Self.keychainService, account: header.id.uuidString),
-              let key = Data(base64Encoded: saved), let v = try? Vault.open(at: directory, key: key) else { return false }
-        use(v)
+        guard let vault, !vault.isLocked else { return false }
+        guard Date().timeIntervalSince(lastActivity) < autoLockAfter else { automaticLock(); return false }
+        activity()
         return true
     }
 
     private func askUnlock(_ info: String, _ then: @escaping () -> Void) {
+        let generation = sessionGeneration
         prompt.ask("Unlock the vault", info, [.secret("Master password")], button: "Unlock") { [unowned self] typed in
-            do {
-                use(try Vault.unlock(at: directory, password: typed[0]), remember: true)
-                then()
-            } catch VaultError.wrongPassword {
-                askUnlock("Wrong master password. Try again.", then)
-            } catch {
-                failed("The vault did not open: \(error)") { [unowned self] in askUnlock("Type the master password again.", then) }
+            let directory = directory
+            show([Row(title: "Unlocking…", busy: true)])
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, Error> in
+                    Result { try Vault.unlock(at: directory, password: typed[0]) }
+                }.value
+                guard generation == sessionGeneration else {
+                    if case .success(let v) = result { v.invalidate() }
+                    return
+                }
+                switch result {
+                case .success(let v): use(v); then()
+                case .failure(VaultError.wrongPassword): askUnlock("Wrong master password. Try again.", then)
+                case .failure(let error): failed("The vault did not open: \(error)") { [unowned self] in askUnlock("Type the master password again.", then) }
+                }
             }
         }
     }
 
-    private func use(_ v: Vault, remember: Bool = false) {
-        if remember { Keychain.save(v.keyData.base64EncodedString(), service: Self.keychainService, account: v.header.id.uuidString) }
+    private func use(_ v: Vault) {
+        if let current = vault, current !== v { current.invalidate() }
+        Keychain.delete(service: Self.keychainService, account: v.header.id.uuidString)
         if v.damaged > 0 { NSLog("raymarch: passwords: \(v.damaged) entry files did not open") }
         vault = v
-        shared.set(v)
+        shared.set(v, timeout: autoLockAfter)
         entries = v.entries
+        activity()
+        lockTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if Date().timeIntervalSince(self.lastActivity) >= self.autoLockAfter { self.automaticLock() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        lockTimer = timer
+        if browser { startBridge() }
         startSyncing()
     }
 
-    /// Stops the sync and forgets the open vault; the key stays in the keychain.
+    /// Revokes all references before stopping background work.
     private func close() {
+        sessionGeneration = UUID()
+        lockTimer?.invalidate()
+        lockTimer = nil
+        vault?.invalidate()
+        stopBridge()
+        auditUnlocked = false
         timer?.cancel()
         timer = nil
         server?.stop()
@@ -225,11 +295,12 @@ final class PasswordsExtension: LauncherExtension {
         entries = []
         lastSync = nil
         results = []
+        syncing = false
     }
 
     private func lock() {
         if let header = Vault.header(at: directory) { Keychain.delete(service: Self.keychainService, account: header.id.uuidString) }
-        close()
+        automaticLock()
         show([Row(title: "The vault is locked: the next use asks for the master password", symbol: "lock")])
     }
 
@@ -239,6 +310,7 @@ final class PasswordsExtension: LauncherExtension {
     private func setUp() {
         guard !settingUp else { return }
         settingUp = true
+        let generation = sessionGeneration
         show([Row(title: "Looking for a vault on your other devices…", busy: true)])
         let port = port
         Task {
@@ -253,7 +325,7 @@ final class PasswordsExtension: LauncherExtension {
                 }
             }.value
             settingUp = false
-            guard vault == nil, Vault.header(at: directory) == nil else { return }
+            guard generation == sessionGeneration, vault == nil, Vault.header(at: directory) == nil else { return }
             if let (device, header) = found { join(header, of: device) } else { create() }
         }
     }
@@ -265,15 +337,20 @@ final class PasswordsExtension: LauncherExtension {
     private func join(_ header: VaultHeader, of device: Tailnet.Device, _ info: String? = nil) {
         prompt.ask("Join the vault of \(device.name)", info ?? "\(device.name) has a vault. Type its master password to use it on this device too.",
                    [.secret("Master password")], button: "Join", cancel: { [unowned self] in noVault() }) { [unowned self] typed in
-            do {
-                use(try Vault.adopt(header, at: directory, password: typed[0]), remember: true)
-                host.show(searchMode, "")
-                sync()
-            } catch VaultError.wrongPassword {
-                join(header, of: device, "Wrong master password. Try again.")
-            } catch {
-                failed("\(error)", more: [Row(title: "Look for a vault again", symbol: "arrow.clockwise") { [unowned self] in setUp() }]) { [unowned self] in
-                    join(header, of: device)
+            let generation = sessionGeneration, destination = directory
+            show([Row(title: "Joining the vault…", busy: true)])
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { () -> Result<Vault, Error> in
+                    Result { try Vault.adopt(header, at: destination, password: typed[0]) }
+                }.value
+                guard generation == sessionGeneration else {
+                    if case .success(let v) = result { v.invalidate() }
+                    return
+                }
+                switch result {
+                case .success(let v): use(v); host.show(searchMode, ""); sync()
+                case .failure(VaultError.wrongPassword): join(header, of: device, "Wrong master password. Try again.")
+                case .failure(let error): failed("\(error)", more: [Row(title: "Look for a vault again", symbol: "arrow.clockwise") { [unowned self] in setUp() }])
                 }
             }
         }
@@ -285,7 +362,7 @@ final class PasswordsExtension: LauncherExtension {
                    cancel: { [unowned self] in noVault() }) { [unowned self] typed in
             guard typed[0] == typed[1] else { create("The two did not match. Try again."); return }
             do {
-                use(try Vault.create(at: directory, password: typed[0]), remember: true)
+                use(try Vault.create(at: directory, password: typed[0]))
                 host.show(searchMode, "")
             } catch {
                 // A vault that showed up in the meantime (VaultError.exists) is unlocked or joined by the setup.
@@ -301,7 +378,7 @@ final class PasswordsExtension: LauncherExtension {
     private func add() {
         ready { [unowned self] in
             prompt.ask("New vault entry", "The password is a new random one. Type over it to use another.",
-                       [.text("Title"), .text("User name"), .text("Address (optional)"), .text("Password", PasswordGenerator.make())],
+                       [.text("Title"), .text("User name"), .text("Address (optional)"), .masked("Password", PasswordGenerator.make())],
                        button: "Add", symbol: "plus.rectangle.on.rectangle") { [unowned self] typed in
                 guard let vault else { return }
                 guard !typed[0].isEmpty || !typed[1].isEmpty else {
@@ -417,10 +494,11 @@ final class PasswordsExtension: LauncherExtension {
     private func take(_ doing: String, from source: String, plainFile: URL? = nil, read: @escaping @Sendable () throws -> Importer.Result,
                       failed: @escaping (Error) -> Void) {
         show([Row(title: doing, busy: true)])
+        let generation = sessionGeneration
         Task {
             let outcome = await Task.detached(priority: .userInitiated) { Result { try read() } }.value
             // The vault was locked in the meantime.
-            guard let vault else { host.show(searchMode, ""); return }
+            guard generation == sessionGeneration, let vault, !vault.isLocked else { return }
             do {
                 let found = try outcome.get()
                 let r = try vault.importEntries(found.entries)
@@ -466,7 +544,7 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     /// passwords:audit. With audit_plaintext it shows the passwords, so the master password is asked
-    /// for first, each time the launcher opens it, even with the vault's key in the keychain.
+    /// for first, each time the launcher opens it, even with a live unlock session.
     private func openAudit() {
         guard auditPlaintext else { showAudit(); return }
         // A locked vault asks for the master password to open, which is enough.
@@ -475,16 +553,24 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     private func askAuditPassword(_ info: String) {
+        let generation = sessionGeneration, session = vault
         prompt.ask("Unlock the audit", info, [.secret("Master password")], button: "Unlock", symbol: "checklist",
                    cancel: { [unowned self] in host.root("") }) { [unowned self] typed in
-            do {
-                _ = try Vault.unlock(at: directory, password: typed[0])
-                auditUnlocked = true
-                showAudit()
-            } catch VaultError.wrongPassword {
-                askAuditPassword("Wrong master password. Try again.")
-            } catch {
-                failed("The vault did not open: \(error)") { [unowned self] in askAuditPassword("Type the master password again.") }
+            let directory = directory
+            show([Row(title: "Checking the master password…", busy: true)])
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, Error> in
+                    Result {
+                        let checked = try Vault.unlock(at: directory, password: typed[0])
+                        checked.invalidate()
+                    }
+                }.value
+                guard generation == sessionGeneration, vault === session, vault?.isLocked == false else { return }
+                switch result {
+                case .success: auditUnlocked = true; activity(); showAudit()
+                case .failure(VaultError.wrongPassword): askAuditPassword("Wrong master password. Try again.")
+                case .failure(let error): failed("The vault did not open: \(error)") { [unowned self] in askAuditPassword("Type the master password again.") }
+                }
             }
         }
     }
@@ -507,10 +593,15 @@ final class PasswordsExtension: LauncherExtension {
             return PanelResults(count: shown.count) { [unowned self] i in
                 let f = shown[i]
                 let label = f.entries.count > 1 ? "\(f.kind.title) · \(f.entries.count)" : f.kind.title
-                return PanelItem(title: f.subject, iconPath: nil, symbol: Self.symbol(f.kind),
-                                 kind: ItemKind(label: label, standalone: true), keepsOpen: true) { [unowned self] in
+                var item = PanelItem(title: f.subject, iconPath: nil, symbol: Self.symbol(f.kind),
+                                     kind: ItemKind(label: label, standalone: true), keepsOpen: true) { [unowned self] in
                     showFinding(f, back: q)
                 }
+                item.launchTitle = "Review Passwords"
+                if f.entries.count == 1, let e = f.entries.first {
+                    item.extraActions = auditActions(e) { [unowned self] in showAudit(q) }
+                }
+                return item
             }
         } onClose: { [unowned self] in
             host.root("")
@@ -522,8 +613,8 @@ final class PasswordsExtension: LauncherExtension {
     private func showFinding(_ f: Audit.Finding, back: String) {
         guard let vault else { showAudit(); return }
         // The entries still here; one deleted from another view or device is gone.
-        let list = f.entries.compactMap { vault.entry($0.id) }
-        guard !list.isEmpty else { showAudit(back); return }
+        let list = Audit.ranked(f.entries.compactMap { vault.entry($0.id) }.filter { Audit.review($0)?.dismissed != true }, use: { vault.use($0) })
+        guard !list.isEmpty, list.count > 1 || ![Audit.Kind.duplicate, .outdated, .reused].contains(f.kind) else { showAudit(back); return }
         // Each distinct password gets a letter, so the details say which entries have the same one.
         let letters = PasswordList.auditLetters(list.map(\.password))
         let dates = RelativeDateTimeFormatter()
@@ -534,7 +625,9 @@ final class PasswordsExtension: LauncherExtension {
                 let use = vault.use(e.id)
                 let name = PasswordList.entryTitle(e.title, url: e.url, username: e.username)
                 var label = use.last.map { "filled " + when($0) } ?? "changed " + when(e.modified)
-                if list.count > 1, f.kind != .reused { label = (i == 0 ? "likely current · " : "likely old · ") + label }
+                let confirmed = vault.isConfirmedCurrent(e.id)
+                if confirmed { label = "guaranteed current · " + label }
+                else if list.count > 1, f.kind != .reused { label = (i == 0 ? "likely current · " : "likely old · ") + label }
                 var title = e.username.isEmpty || e.username == name ? name : "\(name) · \(e.username)"
                 if showsPlaintext { title += "  ⟶  " + (e.password.isEmpty ? "(no password)" : e.password) }
                 var item = PanelItem(title: title, iconPath: nil,
@@ -545,11 +638,30 @@ final class PasswordsExtension: LauncherExtension {
                 }
                 if !e.password.isEmpty { item.copy = ("Copy Password", { [unowned self] in fill(e.password, paste: false) }) }
                 if let url = Self.siteURL(e) { item.openInApp = ("Open Site", { NSWorkspace.shared.open(url) }) }
+                item.launchTitle = "Password Actions"
+                item.extraActions = auditActions(e) { [unowned self] in showFinding(f, back: back) }
                 return item
             }
         }, onClose: { [unowned self] in
             showAudit(back)
         }, showsDetail: true), "")
+    }
+
+    /// These actions never delete a password. The credential-bound review is encrypted and synced.
+    private func auditActions(_ entry: Entry, after: @escaping () -> Void) -> [PanelAction] {
+        let dismissed = Audit.review(entry)?.dismissed == true
+        return [
+            PanelAction(title: dismissed ? "Restore to Audit" : "Dismiss from Audit", shortcut: try? KeyCombo(parsing: "cmd+shift+d")) { [unowned self] in
+                guard unlockSaved(), let vault else { return }
+                do { try vault.setAuditDismissed(entry.id, !dismissed); reload(); sync(); after() }
+                catch { failed("The audit review was not saved: \(error)") }
+            },
+            PanelAction(title: "Set as Guaranteed Current", shortcut: try? KeyCombo(parsing: "cmd+shift+g")) { [unowned self] in
+                guard unlockSaved(), let vault else { return }
+                do { try vault.confirmCurrent(entry.id); reload(); sync(); after() }
+                catch { failed("The current password was not saved: \(error)") }
+            }
+        ]
     }
 
     /// The address to try an entry on: its own, else its title when that is a domain.
@@ -571,6 +683,7 @@ final class PasswordsExtension: LauncherExtension {
         info.append(("Password", e.password.isEmpty ? "none" : "\(letter) · \(e.password.count) characters · \(strength)", nil))
         if showsPlaintext, !e.password.isEmpty { info.append(("Plain text", e.password, nil)) }
         if !e.totp.isEmpty { info.append(("One-time codes", "yes", nil)) }
+        if vault?.isConfirmedCurrent(e.id) == true { info.append(("Review", "Guaranteed current (marked by you)", nil)) }
         info.append(("Changed", date(e.modified), nil))
         info.append(("Made", date(e.created), nil))
         info.append(("Filled", use.last.map { "\(when($0)), \(use.count) times" } ?? "never in the browser", nil))
@@ -587,7 +700,9 @@ final class PasswordsExtension: LauncherExtension {
     private func entryActions(_ e: Entry, in f: Audit.Finding, others: [Entry], back: String) {
         let name = e.title.isEmpty ? e.username : e.username.isEmpty ? e.title : "\(e.title) · \(e.username)"
         let reopen = { [unowned self] in showFinding(f, back: back) }
-        var rows: [Row] = []
+        var rows = auditActions(e, after: reopen).map { action in
+            Row(title: action.title, symbol: "checkmark.shield", label: action.shortcut?.symbols.joined() ?? "", action: action.run)
+        }
         if !others.isEmpty, f.kind != .reused {
             rows.append(Row(title: "Keep this one, delete the other \(others.count)", symbol: "checkmark.seal") { [unowned self] in
                 confirmDelete(others, "Delete the other \(others.count) of \(f.subject) on all your devices", then: reopen)
@@ -636,7 +751,7 @@ final class PasswordsExtension: LauncherExtension {
     // MARK: Browser
 
     /// The open vault, for the browser extension's requests; they come on other threads.
-    private let shared = VaultBox()
+    private let shared = VaultSession()
     /// The extension's keys and look from the config, read from those threads too.
     private let browserSettings = SettingsBox()
     private var bridge: BrowserServer?
@@ -651,7 +766,18 @@ final class PasswordsExtension: LauncherExtension {
                 self?.reload()
                 self?.sync()
             }
-        }, settings: { browserSettings.get() })
+        }, settings: { browserSettings.get() }, authorize: { [weak self] request in
+            let session = shared.get()
+            let allowed = BrowserAuthorization.approve(request)
+            guard allowed, let session, shared.get() === session else { return false }
+            if BrowserAuthorization.requiresPresence(request) {
+                Task { @MainActor in
+                    guard self?.vault === session, !session.isLocked else { return }
+                    self?.activity()
+                }
+            }
+            return true
+        })
         do {
             try b.start()
             bridge = b
@@ -757,17 +883,20 @@ final class PasswordsExtension: LauncherExtension {
         guard syncs, let vault, !syncing else { return }
         syncing = true
         host.refresh(Self.statusName)
-        let port = port
+        let port = port, generation = sessionGeneration
         Task {
             defer {
-                syncing = false
-                lastSync = Date()
-                host.refresh(Self.statusName)
+                if generation == sessionGeneration {
+                    syncing = false
+                    lastSync = Date()
+                    host.refresh(Self.statusName)
+                }
             }
             guard let status = await Task.detached(priority: .utility, operation: { Tailnet.status() }).value else {
                 syncProblem = "Tailscale is not running, so the vault does not sync"
                 return
             }
+            guard self.vault === vault, !vault.isLocked else { return }
             syncProblem = nil
             allowed.set(Set(status.peers.map(\.address)))
             await listen(vault, on: status.address)
@@ -795,6 +924,7 @@ final class PasswordsExtension: LauncherExtension {
 
     /// Listens on this device's tailnet address only, and only for your own devices.
     private func listen(_ vault: Vault, on address: String) async {
+        guard self.vault === vault, !vault.isLocked else { return }
         if server != nil, serverAddress == address { return }
         server?.stop()
         server = nil
@@ -861,14 +991,6 @@ final class PasswordsExtension: LauncherExtension {
             host.root("")
         }, "")
     }
-}
-
-/// The open vault, read from the browser extension's threads.
-private final class VaultBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var vault: Vault?
-    func set(_ new: Vault?) { lock.withLock { vault = new } }
-    func get() -> Vault? { lock.withLock { vault } }
 }
 
 /// The browser extension's keys and look, read from its threads.

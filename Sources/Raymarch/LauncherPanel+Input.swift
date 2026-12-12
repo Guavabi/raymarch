@@ -8,6 +8,11 @@ extension LauncherPanel {
         guard isKeyWindow else { return event }
         let combo = KeyCombo(keyCode: event.keyCode, modifiers: Modifiers(event.modifierFlags))
         let k = config.keybinds
+        if selected < results.count,
+           let action = results[selected].extraActions.first(where: { $0.shortcut == combo }) {
+            if !event.isARepeat { overlay = .none; action.run() }
+            return nil
+        }
         switch overlay {
         case .actions:
             let entries = shownEntries

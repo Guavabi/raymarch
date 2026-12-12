@@ -53,7 +53,15 @@ final class TaildropExtension: LauncherExtension {
         host.present(sendMode, "")
     }
 
+    func panelDidClose() {
+        Outgoing.release(files)
+        files = []
+    }
+
+    func disable() { panelDidClose() }
+
     private func start(_ urls: [URL]) {
+        if urls != files { Outgoing.release(files) }
         files = urls
         transfers = [:]
         targets = .loading
@@ -87,6 +95,7 @@ final class TaildropExtension: LauncherExtension {
                 return PanelResults(count: shown.count) { [unowned self] i in row(shown[i]) }
             }
         } onClose: { [unowned self] in
+            panelDidClose()
             host.root("")
         }
     }
@@ -115,8 +124,11 @@ final class TaildropExtension: LauncherExtension {
         guard transfers[t.address] != .sending else { return }
         transfers[t.address] = .sending
         host.refresh(Self.sendModeName)
-        let paths = files.map(\.path)
+        let sending = files
+        Outgoing.retain(sending)
+        let paths = sending.map(\.path)
         Task {
+            defer { Outgoing.release(sending) }
             let out = await run(["file", "cp", "--update-interval=0"] + paths + [t.name + ":"])
             transfers[t.address] = out.code == 0 ? .sent : .failed(Self.reason(out))
             host.refresh(Self.sendModeName)

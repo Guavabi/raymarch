@@ -454,12 +454,12 @@ extension Config {
 
     # Passwords: Raymarch's own password manager. Entries are sealed on disk (ChaCha20-Poly1305) with a key
     # that the master password opens; the key is kept in the macOS keychain, so the master password is
-    # asked for once on each device. passwords:search lists the entries; Enter pastes the password.
+    # asked for each unlock session. passwords:search lists the entries; Enter pastes the password.
     # cmd+return pastes the user name. passwords:username pastes the user name instead, and cmd+return the password. passwords:add makes an entry with a random password.
     # passwords:import lists three sources: a KeePassXC database (needs keepassxc-cli), a Proton Pass
     # export (Settings › Export, no passphrase) and the CSV of Apple Passwords (File › Export All Passwords
     # to File). An import done twice, or on two devices, adds nothing twice. passwords:lock forgets the key
-    # on this device.
+    # on this device. Keys are held only in memory, not saved for automatic unlocking.
     # Browser: passwords:browser_setup writes an extension for Chrome and browsers made from it, and shows
     # how to load it. On a login field the extension lists the logins of that site; a click fills one.
     # It asks this app through a socket that only your user can open; the key stays here. A login is
@@ -477,7 +477,8 @@ extension Config {
     clear_after = 30     # seconds until the copied password is cleared from the clipboard; 0 = never
     sync = true          # sync with your other devices through Tailscale
     port = 47821         # TCP port of the sync, the same on every device
-    audit_plaintext = true  # passwords:audit shows the passwords in plain text, and asks for the master password each time it opens
+    auto_lock_after = 300  # vault inactivity in seconds (30...3600); sleep and screen lock always lock
+    audit_plaintext = false  # passwords:audit shows the passwords in plain text, and asks for the master password each time it opens
     sync_interval = 300  # seconds between syncs; 0 = only when the vault is used
     browser = true       # answer the browser extension
     # true = the extension's list of logins, save bar and popup have the colors, font, border and corners

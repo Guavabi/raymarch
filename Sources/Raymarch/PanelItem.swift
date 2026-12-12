@@ -87,7 +87,15 @@ struct PanelItem {
     var launchTitle = "Open"
     /// What the force_quit keybind and the Force Kill menu action do for a process.
     var forceKill: (() -> Void)? = nil
+    /// Context actions offered in ⌘K and through their own shortcuts.
+    var extraActions: [PanelAction] = []
     let action: () -> Void
+}
+
+struct PanelAction {
+    let title: String
+    let shortcut: KeyCombo?
+    let run: () -> Void
 }
 
 /// What the pane beside the list shows for the selected item, in modes that have one.

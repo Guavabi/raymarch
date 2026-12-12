@@ -36,8 +36,10 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
     }
 
     private func share(_ items: [Any]) {
-        guard let airdrop = NSSharingService(named: .sendViaAirDrop) else { fail("AirDrop is not available on this Mac"); return }
-        guard airdrop.canPerform(withItems: items) else { fail("AirDrop can't send this"); return }
+        let files = items.compactMap { $0 as? URL }
+        guard service == nil else { Outgoing.release(files); fail("An AirDrop transfer is already open"); return }
+        guard let airdrop = NSSharingService(named: .sendViaAirDrop) else { Outgoing.release(files); fail("AirDrop is not available on this Mac"); return }
+        guard airdrop.canPerform(withItems: items) else { Outgoing.release(files); fail("AirDrop can't send this"); return }
         airdrop.delegate = self
         service = airdrop
         // The AirDrop window belongs to the frontmost app, so come forward or it opens behind.
@@ -46,12 +48,18 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
     }
 
     nonisolated func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
-        Task { @MainActor in service = nil }
+        Task { @MainActor in
+            guard service === sharingService else { return }
+            Outgoing.release(items.compactMap { $0 as? URL })
+            service = nil
+        }
     }
 
     nonisolated func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
         let message = error.localizedDescription
         Task { @MainActor in
+            guard service === sharingService else { return }
+            Outgoing.release(items.compactMap { $0 as? URL })
             service = nil
             // Closing the AirDrop window is reported as a cancellation; that isn't worth a message.
             if (error as NSError).code != NSUserCancelledError { fail(message) }

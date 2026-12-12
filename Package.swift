@@ -21,5 +21,6 @@ let package = Package(
             .unsafeFlags(["-cross-module-optimization"], .when(configuration: .release)),
         ]),
         .testTarget(name: "RaymarchCoreTests", dependencies: ["RaymarchCore"]),
+        .testTarget(name: "RaymarchSecurityTests", dependencies: ["Raymarch", "RaymarchCore", .product(name: "VaultKit", package: "Vault")]),
     ]
 )

@@ -162,6 +162,12 @@ extension LauncherPanel {
                 launchSelected()
             })
         }
+        for action in item.extraActions where !footerOnly || action.shortcut != nil {
+            entries.append(MenuEntry(title: action.title, keys: action.shortcut?.symbols ?? []) { [unowned self] in
+                overlay = .none
+                action.run()
+            })
+        }
         if !footerOnly, let forceKill = item.forceKill {
             entries.append(MenuEntry(title: "Force Kill", keys: config.keybinds.forceQuit.first?.symbols ?? []) {
                 [unowned self] in

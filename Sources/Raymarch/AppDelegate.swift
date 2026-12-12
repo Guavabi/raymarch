@@ -173,6 +173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             catalog: { [unowned self] in let c = catalog(at: Date()); return (c.keys, c.names) },
             uses: { [unowned self] in usage.count($0) },
             catalogRows: { [unowned self] keys, limit in catalogRows(keys, limit: limit) },
+            clearSecrets: { [unowned self] in
+                guard panel.mode.name.hasPrefix("passwords") else { return }
+                panel.clearSensitiveState(replacingWith: appsMode)
+            },
             appearance: { [unowned self] in config.appearance })
     }()
     var activeExtensions: [LauncherExtension] = []
