@@ -7,7 +7,7 @@ final class RegionSelector {
     enum Border { case solid, dashed }
 
     private var windows: [NSWindow] = []
-    private var pointerTimer: Timer?
+    private var previousApp: NSRunningApplication?
     private var done: ((CGRect?) -> Void)?
 
     /// `done` gets the rectangle in the coordinates of screencapture -R (points, origin at the top left
@@ -15,6 +15,15 @@ final class RegionSelector {
     func begin(border: Border, color: NSColor, done: @escaping (CGRect?) -> Void) {
         guard windows.isEmpty else { return }
         self.done = done
+        previousApp = NSApp.isActive ? nil : NSWorkspace.shared.frontmostApplication
+        // macOS can refuse activation from a hotkey. Use the same fallback as the launcher.
+        if !NSApp.isActive {
+            NSApp.activate(ignoringOtherApps: true)
+            if AXIsProcessTrusted() {
+                let app = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+                AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            }
+        }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         for screen in NSScreen.screens {
             let frame = screen.frame
@@ -26,7 +35,7 @@ final class RegionSelector {
                     CGRect(x: frame.minX + $0.minX, y: top - (frame.minY + $0.maxY), width: $0.width, height: $0.height)
                 })
             }
-            let window = RegionWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let window = RegionWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isOpaque = false
             // Almost clear: a fully clear window lets the clicks through to the windows below.
             window.backgroundColor = NSColor(white: 0, alpha: 0.01)
@@ -36,45 +45,34 @@ final class RegionSelector {
             window.isReleasedWhenClosed = false
             window.contentView = view
             window.setFrame(frame, display: true)
+            window.acceptsMouseMovedEvents = true
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
             windows.append(window)
         }
 
-        // Nonactivating panels may never receive cursor events. Draw from the
-        // global pointer position, including before the first move and during drags.
-        updatePointer()
-        NSCursor.hide()
-        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updatePointer() }
-        }
-        pointerTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private func updatePointer() {
-        let point = NSEvent.mouseLocation
-        for window in windows {
-            guard let view = window.contentView as? RegionView else { continue }
-            view.pointer = window.frame.contains(point)
-                ? view.convert(window.convertPoint(fromScreen: point), from: nil) : nil
-        }
+        NSCursor.crosshair.set()
     }
 
     private func end(_ rect: CGRect?) {
         guard let done else { return }
         self.done = nil
-        pointerTimer?.invalidate()
-        pointerTimer = nil
+        NSCursor.arrow.set()
         windows.forEach { $0.orderOut(nil) }
         windows = []
-        NSCursor.unhide()
+        if NSApp.isActive { previousApp?.activate(options: []) }
+        previousApp = nil
         done(rect)
     }
 }
 
 private final class RegionWindow: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    override func becomeKey() {
+        super.becomeKey()
+        NSCursor.crosshair.set()
+    }
 }
 
 private final class RegionView: NSView {
@@ -87,30 +85,16 @@ private final class RegionView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    var pointer: NSPoint? {
-        didSet {
-            guard pointer != oldValue else { return }
-            for point in [oldValue, pointer].compactMap({ $0 }) {
-                setNeedsDisplay(NSRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24))
-            }
-        }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .cursorUpdate, .mouseMoved, .inVisibleRect], owner: self))
     }
 
-    private func drawPointer() {
-        guard let p = pointer else { return }
-        let cross = NSBezierPath()
-        cross.move(to: NSPoint(x: p.x - 8, y: p.y))
-        cross.line(to: NSPoint(x: p.x + 8, y: p.y))
-        cross.move(to: NSPoint(x: p.x, y: p.y - 8))
-        cross.line(to: NSPoint(x: p.x, y: p.y + 8))
-        cross.lineCapStyle = .round
-        NSColor.black.setStroke()
-        cross.lineWidth = 3
-        cross.stroke()
-        NSColor.white.setStroke()
-        cross.lineWidth = 1
-        cross.stroke()
-    }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
 
     override func mouseDown(with event: NSEvent) {
         origin = convert(event.locationInWindow, from: nil)
@@ -137,7 +121,6 @@ private final class RegionView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        defer { drawPointer() }
         guard selection.width > 0, selection.height > 0 else { return }
         color.withAlphaComponent(0.08).setFill()
         selection.fill()
