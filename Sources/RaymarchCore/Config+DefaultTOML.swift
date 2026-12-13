@@ -396,7 +396,8 @@ extension Config {
     # While enabled, PDFs found by the files extension in the main search open in app too.
     [extensions.pdf]
     enabled = false
-    paths = ["~/Documents", "~/Downloads"]   # folders listed, with everything under them
+    paths = ["~/Documents", "~/Downloads"]   # folders listed, with everything under them; "~" for all
+    exclude = ["node_modules"]   # folder names skipped wherever they are
     app = "Preview"      # a name or path, as `open -a` takes it, e.g. "sioyek"; empty = the default app
     placeholder = "open a pdf"
 

@@ -9,6 +9,7 @@ final class PDFExtension: LauncherExtension {
     private static let modeName = "pdf"
     private let host: ExtensionHost
     private var folders: [String] = []
+    private var excluded: Set<String> = []
     private var app = "", placeholder = ""
     private var docs: [PDFs.Doc] = []
     private var loaded = false
@@ -21,8 +22,10 @@ final class PDFExtension: LauncherExtension {
 
     func apply(_ s: ExtensionSettings) throws {
         let paths = try s.strings("paths").map { ($0 as NSString).expandingTildeInPath }
-        if paths != folders { docs = []; loaded = false; listing += 1 }
+        let skip = Set(try s.strings("exclude"))
+        if paths != folders || skip != excluded { docs = []; loaded = false; listing += 1 }
         folders = paths
+        excluded = skip
         app = try s.string("app")
         placeholder = try s.string("placeholder")
         active = true
@@ -59,9 +62,9 @@ final class PDFExtension: LauncherExtension {
     /// Lists the folders off the main thread; the last list stays on screen until the new one is ready.
     private func load() {
         listing += 1
-        let folders = folders, generation = listing
+        let folders = folders, excluded = excluded, generation = listing
         Task.detached(priority: .userInitiated) {
-            let found = PDFs.list(in: folders)
+            let found = PDFs.list(in: folders, excluding: excluded)
             await MainActor.run { [weak self] in
                 guard let self, self.listing == generation else { return }
                 // The first listing always redraws: an empty one must replace the "Listing PDFs…" row too.

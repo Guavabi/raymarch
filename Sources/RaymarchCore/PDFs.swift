@@ -16,14 +16,16 @@ public enum PDFs {
     public static func isPDF(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "pdf" }
 
     /// Every PDF under the folders, changed most recently first. Hidden files and folders are skipped,
-    /// and so is what is inside a package. A PDF found under two folders is listed once.
-    public static func list(in folders: [String]) -> [Doc] {
+    /// and so is what is inside a package or a folder named in `excluding`. A PDF found under two folders is listed once.
+    public static func list(in folders: [String], excluding skipped: Set<String> = []) -> [Doc] {
         var docs: [Doc] = [], seen: Set<String> = []
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         for folder in folders {
             guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: keys,
                                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
-            for case let url as URL in walk where isPDF(url.path) {
+            for case let url as URL in walk {
+                if skipped.contains(url.lastPathComponent) { walk.skipDescendants(); continue }
+                guard isPDF(url.path) else { continue }
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 guard values?.isRegularFile == true, seen.insert(url.path).inserted else { continue }
                 docs.append(Doc(path: url.path, modified: values?.contentModificationDate ?? .distantPast))
