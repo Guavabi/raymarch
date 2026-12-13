@@ -67,16 +67,16 @@ final class DictionaryExtension: LauncherExtension {
     func panelDidClose() { last = [] }
 
     var commands: [Command] {
-        var list = [Command(id: "dictionary", title: "dictionary",
+        var list = [Command(id: "dictionary",
                             withText: useTyped ? { [unowned self] in host.show(searchMode, $0) } : nil, scope: "words") { [unowned self] in
             host.present(searchMode, SelectedText.word(allowCopy: !launcherVisible()))
         }]
-        list.append(Command(id: "synonym_search", title: "synonym_search",
+        list.append(Command(id: "synonym_search",
                             withText: useTyped ? { [unowned self] in host.show(synonymMode, $0) } : nil, scope: "words") { [unowned self] in
             host.present(synonymMode, SelectedText.word(allowCopy: !launcherVisible()))
         })
         if reverse {
-            list.append(Command(id: "reverse_dictionary", title: "reverse_dictionary",
+            list.append(Command(id: "reverse_dictionary",
                                 withText: useTyped ? { [unowned self] in host.show(reverseMode, $0) } : nil, scope: "words") { [unowned self] in
                 host.present(reverseMode, "")
             })
@@ -90,9 +90,7 @@ final class DictionaryExtension: LauncherExtension {
         PanelMode(name: "dictionary", placeholder: placeholder, search: { [unowned self] q in
             let word = q.trimmingCharacters(in: .whitespacesAndNewlines)
             return word.isEmpty ? .empty : PanelResults(rows(for: word))
-        }, onClose: { [unowned self] in
-            host.root("")
-        }, showsDetail: true, staysOpen: keepOpen)
+        }, onClose: host.backToRoot, showsDetail: true, staysOpen: keepOpen)
     }
 
     private func copy(_ text: String) -> () -> Void {
@@ -114,7 +112,7 @@ final class DictionaryExtension: LauncherExtension {
             var info: [(label: String, value: String, iconPath: String?)] = [("Word", word, nil)]
             if let partOfSpeech { info.append(("Part of speech", partOfSpeech, nil)) }
             info.append(("Kind", kind, nil))
-            return PanelItem(title: text, iconPath: nil, kind: ItemKind(label: label),
+            return PanelItem(title: text, kind: ItemKind(label: label),
                              detail: { PanelDetail(id: word + "\u{1}" + id, preview: .text(preview), wrapsWords: true, information: info) },
                              action: copy(text))
         }
@@ -142,11 +140,11 @@ final class DictionaryExtension: LauncherExtension {
             let entry = dictionary.entry(word, definitions: definitions, thesaurus: thesaurus)
             let matches = DictionaryText.synonymChoices(entry.synonyms, excluding: word)
             guard !matches.isEmpty else {
-                return PanelResults([PanelItem(title: "No synonyms found for “\(word)”", iconPath: nil, keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: "No synonyms found for “\(word)”", keepsOpen: true) {}])
             }
             return PanelResults(count: matches.count) { [unowned self] i in
                 let match = matches[i]
-                return PanelItem(title: match.text, iconPath: nil,
+                return PanelItem(title: match.text,
                                  kind: ItemKind(label: DictionaryText.label(match.partOfSpeech) ?? "syn."),
                                  detail: { [unowned self] in
                     let definition = outline(dictionary.entry(match.text, definitions: definitions, thesaurus: thesaurus))
@@ -155,9 +153,7 @@ final class DictionaryExtension: LauncherExtension {
                                        information: [("Synonym of", word, nil)])
                 }, action: copy(match.text))
             }
-        }, onClose: { [unowned self] in
-            host.root("")
-        }, showsDetail: true, staysOpen: keepOpen)
+        }, onClose: host.backToRoot, showsDetail: true, staysOpen: keepOpen)
     }
 
     // MARK: Reverse
@@ -165,9 +161,7 @@ final class DictionaryExtension: LauncherExtension {
     var reverseMode: PanelMode {
         PanelMode(name: Self.reverseName, placeholder: reversePlaceholder, search: { [unowned self] q in
             reverseRows(q)
-        }, onClose: { [unowned self] in
-            host.root("")
-        }, showsDetail: true, staysOpen: keepOpen)
+        }, onClose: host.backToRoot, showsDetail: true, staysOpen: keepOpen)
     }
 
     private func stopReverse() {
@@ -185,7 +179,7 @@ final class DictionaryExtension: LauncherExtension {
     private func reverseRows(_ q: String) -> PanelResults {
         guard let index else {
             if let failure {
-                return PanelResults([PanelItem(title: failure, iconPath: nil, symbol: "exclamationmark.triangle",
+                return PanelResults([PanelItem(title: failure, symbol: "exclamationmark.triangle",
                                                kind: ItemKind(label: "Try Again", standalone: true), keepsOpen: true) { [unowned self] in
                     self.failure = nil
                     prepare()
@@ -194,13 +188,13 @@ final class DictionaryExtension: LauncherExtension {
             }
             wanted = true
             if preparing == nil { prepare() }
-            return PanelResults([PanelItem(title: progress, iconPath: nil, keepsOpen: true, busy: true) {}])
+            return PanelResults([PanelItem(title: progress, keepsOpen: true, busy: true) {}])
         }
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard text.count >= 3 else { last = []; return .empty }
         if let found = answers[text] { last = found } else { ask(text, index) }
         if last.isEmpty, let failure {
-            return PanelResults([PanelItem(title: failure, iconPath: nil, symbol: "exclamationmark.triangle", keepsOpen: true) {}])
+            return PanelResults([PanelItem(title: failure, symbol: "exclamationmark.triangle", keepsOpen: true) {}])
         }
         let found = last
         return PanelResults(count: found.count) { [unowned self] i in wordRow(found[i].word, score: found[i].score) }
@@ -210,7 +204,7 @@ final class DictionaryExtension: LauncherExtension {
         let entry = dictionary.entry(word, definitions: definitions, thesaurus: thesaurus)
         let whole = outline(entry)
         let match = "\(Int((max(0, min(1, score)) * 100).rounded()))%"
-        return PanelItem(title: word, iconPath: nil, kind: ItemKind(label: DictionaryText.label(entry.senses.first?.partOfSpeech) ?? ""),
+        return PanelItem(title: word, kind: ItemKind(label: DictionaryText.label(entry.senses.first?.partOfSpeech) ?? ""),
                          detail: { PanelDetail(id: "word\u{1}" + word, preview: .text(whole), wrapsWords: true,
                                                information: [("Word", word, nil), ("Match", match, nil)]) },
                          action: copy(word))

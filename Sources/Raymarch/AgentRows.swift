@@ -21,7 +21,7 @@ enum AgentRows {
     /// `dir`, where the agent runs, is on the right of the row, short (search.agent_folder); the row's color tells its status.
     static func item(title: String, harness: String, status: String, dir: String, selfModify: Bool = false, finished: String? = nil,
                      openInApp: (title: String, run: () -> Void), action: @escaping () -> Void) -> PanelItem {
-        var item = PanelItem(title: finished.map { "\($0) · look at it?" } ?? title, iconPath: nil,
+        var item = PanelItem(title: finished.map { "\($0) · look at it?" } ?? title,
                              symbol: finished == nil ? symbol(status) : "bell.badge", image: HarnessLogo.image(for: harness),
                              kind: dir.isEmpty ? nil : ItemKind(label: AgentTitle.shortFolder(dir, limit: folderLimit)), keepsOpen: true, action: action)
         item.working = finished == nil && isWorking(status)
@@ -216,7 +216,7 @@ final class AgentList<Agent: Sendable & Equatable> {
     }
 
     var commands: [Command] {
-        inRoot ? [] : [Command(id: "agents", title: "agents", keepsOpen: true) { [unowned self] in
+        inRoot ? [] : [Command(id: "agents", keepsOpen: true) { [unowned self] in
             if case .failed = state { state = .loading }
             openList()
         }]
@@ -255,12 +255,12 @@ final class AgentList<Agent: Sendable & Equatable> {
         PanelMode(name: modeName, placeholder: "search agents", search: { [unowned self] q in
             switch state {
             case .loading:
-                return PanelResults([PanelItem(title: "Looking for agents…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Looking for agents…", keepsOpen: true, busy: true) {}])
             case .failed(let message):
-                return PanelResults([PanelItem(title: message, iconPath: nil, symbol: "xmark.octagon", keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: message, symbol: "xmark.octagon", keepsOpen: true) {}])
             case .loaded(let found):
                 guard !found.agents.isEmpty else {
-                    return PanelResults([PanelItem(title: "No agents running in \(source.name)", iconPath: nil, symbol: "moon.zzz", keepsOpen: true) {}])
+                    return PanelResults([PanelItem(title: "No agents running in \(source.name)", symbol: "moon.zzz", keepsOpen: true) {}])
                 }
                 let shown = q.trimmingCharacters(in: .whitespaces).isEmpty ? Array(found.agents.indices) : found.index.rank(q)
                 return PanelResults(count: shown.count) { [unowned self] i in item(found, shown[i]) }
@@ -289,13 +289,13 @@ final class AgentList<Agent: Sendable & Equatable> {
         PanelMode(name: messageModeName, placeholder: "message \(label.app) in \(label.place)", search: { [unowned self] q in
             let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
             let open = openInApp(agent)
-            var showRow = PanelItem(title: "Show \(label.app) in \(source.name)", iconPath: nil, symbol: "macwindow",
+            var showRow = PanelItem(title: "Show \(label.app) in \(source.name)", symbol: "macwindow",
                                     kind: ItemKind(label: label.status), restoresFocus: false,
                                     detail: { [unowned self] in outputDetail() }, action: open.run)
             showRow.openInApp = open
             showRow.closeAgent = closeAgent(agent)
             guard !text.isEmpty else { return PanelResults([showRow]) }
-            var sendRow = PanelItem(title: "Send to \(label.app): \(text)", iconPath: nil, symbol: "paperplane", keepsOpen: true,
+            var sendRow = PanelItem(title: "Send to \(label.app): \(text)", symbol: "paperplane", keepsOpen: true,
                                     detail: { [unowned self] in outputDetail() }) { [unowned self] in
                 source.send(text, agent)
                 back()

@@ -21,8 +21,8 @@ final class DownloadsExtension: LauncherExtension {
     }
 
     var commands: [Command] {
-        [Command(id: "show_last", title: "show_last") { [unowned self] in showLast() },
-         Command(id: "show_last_media", title: "show_last_media") { [unowned self] in showLastMedia() }]
+        [Command(id: "show_last") { [unowned self] in showLast() },
+         Command(id: "show_last_media") { [unowned self] in showLastMedia() }]
     }
 
     private func showLast() {
@@ -69,10 +69,8 @@ final class DownloadsExtension: LauncherExtension {
 
     private func fail(_ message: String) {
         problem = message
-        host.show(PanelMode(name: "downloads", placeholder: "downloads") { [unowned self] _ in
-            PanelResults([PanelItem(title: problem, iconPath: nil, symbol: "tray", keepsOpen: true) {}])
-        } onClose: { [unowned self] in
-            host.root("")
-        }, "")
+        host.show(PanelMode(name: "downloads", placeholder: "downloads", search: { [unowned self] _ in
+            PanelResults([PanelItem(title: problem, symbol: "tray", keepsOpen: true) {}])
+        }, onClose: host.backToRoot), "")
     }
 }

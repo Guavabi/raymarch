@@ -29,7 +29,7 @@ final class SteamExtension: LauncherExtension {
     }
 
     var commands: [Command] {
-        [Command(id: "games", title: "games") { [unowned self] in
+        [Command(id: "games") { [unowned self] in
             load()
             host.present(mode, "")
         }]
@@ -75,17 +75,15 @@ final class SteamExtension: LauncherExtension {
     }
 
     private var mode: PanelMode {
-        PanelMode(name: Self.modeName, placeholder: placeholder) { [unowned self] q in
+        PanelMode(name: Self.modeName, placeholder: placeholder, search: { [unowned self] q in
             if !loaded {
-                return PanelResults([PanelItem(title: "Listing Steam games…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Listing Steam games…", keepsOpen: true, busy: true) {}])
             }
             if games.isEmpty {
-                return PanelResults([PanelItem(title: "No Steam games installed", iconPath: nil, symbol: "gamecontroller", keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: "No Steam games installed", symbol: "gamecontroller", keepsOpen: true) {}])
             }
             let shown = Steam.search(games, q)
             return PanelResults(count: shown.count) { [unowned self] i in item(shown[i]) }
-        } onClose: { [unowned self] in
-            host.root("")
-        }
+        }, onClose: host.backToRoot)
     }
 }

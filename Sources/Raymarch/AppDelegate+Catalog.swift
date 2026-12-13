@@ -190,7 +190,7 @@ extension AppDelegate {
             return row
         case .command(let c):
             let state = c.stateSymbol?()
-            var row = PanelItem(title: c.stateTitle?() ?? c.title, iconPath: nil,
+            var row = PanelItem(title: c.stateTitle?() ?? c.title,
                              symbol: state ?? config.commandSymbols[c.id] ?? c.defaultSymbol ?? "?",
                              image: state == nil && config.commandSymbols[c.id] == nil ? c.image : nil,
                              kind: .command,
@@ -214,7 +214,7 @@ extension AppDelegate {
     private func urlItem(_ url: URL, saved: Bool = false, alias: String? = nil) -> PanelItem {
         let link = url.absoluteString
         let shown = alias ?? (config.search.linkAliases ? links.aliases[link] : nil)
-        var item = PanelItem(title: shown.map { $0 + " — " + link } ?? link, iconPath: nil,
+        var item = PanelItem(title: shown.map { $0 + " — " + link } ?? link,
                              symbol: saved ? config.commandSymbols["link"] ?? "link" : config.commandSymbols["url"] ?? "globe",
                              kind: saved ? .link : .url, restoresFocus: false) {
             NSWorkspace.shared.open(url)
@@ -248,7 +248,7 @@ extension AppDelegate {
             let current = links.aliases[link]
             if !alias.isEmpty { return PanelResults([aliasRow("Set alias: \(alias)", "checkmark", link, alias)]) }
             if let current { return PanelResults([aliasRow("Remove alias: \(current)", "xmark", link, nil)]) }
-            return PanelResults([PanelItem(title: "Type an alias for \(link)", iconPath: nil, symbol: "link", keepsOpen: true) {}])
+            return PanelResults([PanelItem(title: "Type an alias for \(link)", symbol: "link", keepsOpen: true) {}])
         } onClose: { [unowned self] in
             panel.present(appsMode)
         }
@@ -256,7 +256,7 @@ extension AppDelegate {
 
     /// A row in the alias view: Enter sets or removes the link's alias and goes back to the root search.
     private func aliasRow(_ title: String, _ symbol: String, _ link: String, _ new: String?) -> PanelItem {
-        PanelItem(title: title, iconPath: nil, symbol: symbol, kind: .link, keepsOpen: true) { [unowned self] in
+        PanelItem(title: title, symbol: symbol, kind: .link, keepsOpen: true) { [unowned self] in
             links.setAlias(new, for: link)
             do { try links.save(to: SavedLinks.storeURL) } catch {
                 NSLog("raymarch: could not save links: \(error)")

@@ -188,3 +188,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var rootExtra: Set<Int> = []
     var badgePaths: [String: String?] = [:]
 }
+
+extension AppDelegate {
+    /// Validate before replacing the config. Return an error for the footer on failure.
+    func editConfig(_ edit: (inout String) -> Void) -> String? {
+        guard let url = configURL, var text = try? String(contentsOf: url, encoding: .utf8) else {
+            return "Couldn't read the config"
+        }
+        edit(&text)
+        do {
+            _ = try Config.parse(text)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return "Couldn't save: \(error)"
+        }
+        reloadNow()
+        return nil
+    }
+}

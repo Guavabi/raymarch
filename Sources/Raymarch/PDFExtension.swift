@@ -34,7 +34,7 @@ final class PDFExtension: LauncherExtension {
     func disable() { active = false }
 
     var commands: [Command] {
-        [Command(id: "open", title: "open") { [unowned self] in
+        [Command(id: "open") { [unowned self] in
             load()
             host.present(mode, "")
         }]
@@ -79,13 +79,13 @@ final class PDFExtension: LauncherExtension {
     }
 
     private var mode: PanelMode {
-        PanelMode(name: Self.modeName, placeholder: placeholder) { [unowned self] q in
+        PanelMode(name: Self.modeName, placeholder: placeholder, search: { [unowned self] q in
             if !loaded {
-                return PanelResults([PanelItem(title: "Listing PDFs…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Listing PDFs…", keepsOpen: true, busy: true) {}])
             }
             if docs.isEmpty {
                 let places = folders.map { FileSearch.folder(of: $0 + "/x", home: home) }.joined(separator: ", ")
-                return PanelResults([PanelItem(title: "No PDFs in \(places)", iconPath: nil, keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: "No PDFs in \(places)", keepsOpen: true) {}])
             }
             let shown = PDFs.search(docs, q)
             return PanelResults(count: shown.count) { [unowned self] i in
@@ -94,8 +94,6 @@ final class PDFExtension: LauncherExtension {
                                  kind: ItemKind(label: FileSearch.folder(of: doc.path, home: home), standalone: true),
                                  restoresFocus: false) { [unowned self] in _ = open(doc.path) }
             }
-        } onClose: { [unowned self] in
-            host.root("")
-        }
+        }, onClose: host.backToRoot)
     }
 }

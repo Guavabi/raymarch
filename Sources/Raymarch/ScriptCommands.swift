@@ -24,7 +24,7 @@ final class ScriptCommands {
     }
 
     func command(_ id: String, _ script: ScriptCommand) -> Command {
-        var command = Command(id: ScriptCommand.prefix + id, title: script.name,
+        var command = Command(id: ScriptCommand.prefix + id, customTitle: script.name,
                               keepsOpen: script.argument != nil || script.confirm || script.output == .show,
                               defaultSymbol: script.symbol ?? "terminal") { [unowned self] in
             if script.argument != nil { ask(id, script) }
@@ -101,30 +101,30 @@ final class ScriptCommands {
     }
 
     private func showOutput(_ run: Run, title: String, symbol: String) {
-        host.show(PanelMode(name: run.mode, placeholder: "filter output") { query in
+        host.show(PanelMode(name: run.mode, placeholder: "filter output", search: { query in
             guard let lines = run.lines else {
-                return PanelResults([PanelItem(title: "Running \(title)…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Running \(title)…", keepsOpen: true, busy: true) {}])
             }
             if lines.isEmpty {
-                return PanelResults([PanelItem(title: "No output from \(title)", iconPath: nil, symbol: symbol, keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: "No output from \(title)", symbol: symbol, keepsOpen: true) {}])
             }
             let shown = query.isEmpty ? lines : lines.filter { $0.localizedCaseInsensitiveContains(query) }
             return PanelResults(count: shown.count) { i in Self.copyRow(shown[i], symbol: symbol) }
-        } onClose: { [unowned self] in host.root("") }, "")
+        }, onClose: host.backToRoot), "")
     }
 
     private func fail(_ script: ScriptCommand, _ message: String, stderr: String = "") {
         let lines = ScriptRunner.outputLines(stderr)
-        let heading = PanelItem(title: "\(script.name) · \(message)", iconPath: nil,
+        let heading = PanelItem(title: "\(script.name) · \(message)",
                                 symbol: "xmark.octagon", keepsOpen: true) {}
         let rows = [heading] + lines.map { Self.copyRow($0, symbol: "exclamationmark.circle") }
-        host.show(PanelMode(name: "script-error", placeholder: "script failed") { _ in
+        host.show(PanelMode(name: "script-error", placeholder: "script failed", search: { _ in
             PanelResults(rows)
-        } onClose: { [unowned self] in host.root("") }, "")
+        }, onClose: host.backToRoot), "")
     }
 
     private static func copyRow(_ line: String, symbol: String) -> PanelItem {
-        PanelItem(title: line.isEmpty ? "Empty line" : line, iconPath: nil, symbol: symbol,
+        PanelItem(title: line.isEmpty ? "Empty line" : line, symbol: symbol,
                   kind: ItemKind(label: "Copy", standalone: true), keepsOpen: true) { copy(line) }
     }
 

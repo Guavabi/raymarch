@@ -35,27 +35,27 @@ extension AppDelegate {
 
     var commands: [Command] {
         let list = [
-            Command(id: "pick_color", title: "Pick Color") { [unowned self] in colorPicker.pick() },
-            Command(id: "color_history", title: "Color History") { [unowned self] in
+            Command(id: "pick_color", customTitle: "Pick Color") { [unowned self] in colorPicker.pick() },
+            Command(id: "color_history", customTitle: "Color History") { [unowned self] in
                 toggle(colorMode, named: "colors")
             },
-            Command(id: "macos:sleep", title: "macos:sleep") { Power.sleep() },
-            Command(id: "macos:restart", title: "macos:restart") { Power.restart() },
-            Command(id: "macos:shut_down", title: "macos:shut_down") { Power.shutDown() },
-            Command(id: "macos:empty_trash", title: "macos:empty_trash") { Trash.empty() },
-            Command(id: "macos:caffeinate", title: "macos:caffeinate", keepsOpen: true,
+            Command(id: "macos:sleep") { Power.sleep() },
+            Command(id: "macos:restart") { Power.restart() },
+            Command(id: "macos:shut_down") { Power.shutDown() },
+            Command(id: "macos:empty_trash") { Trash.empty() },
+            Command(id: "macos:caffeinate", keepsOpen: true,
                     stateSymbol: { Caffeinate.isOn ? "cup.and.heat.waves.fill" : nil },
                     stateTitle: { Caffeinate.isOn ? "macos:decaffeinate" : nil }) { [unowned self] in
                 Caffeinate.toggle()
                 if panel.isVisible { panel.updateResults() }
             },
-            Command(id: "raymarch:dredge", title: "raymarch:dredge", keepsOpen: true, defaultSymbol: "tray.and.arrow.up") { [unowned self] in
+            Command(id: "raymarch:dredge", keepsOpen: true, defaultSymbol: "tray.and.arrow.up") { [unowned self] in
                 extensionHost.present(dredgeMode, "")
             },
-            Command(id: "macos:procs", title: "macos:procs", keepsOpen: true) { [unowned self] in
+            Command(id: "macos:procs", keepsOpen: true) { [unowned self] in
                 processMonitor.open(.procs)
             },
-            Command(id: "macos:ports", title: "macos:ports", keepsOpen: true) { [unowned self] in
+            Command(id: "macos:ports", keepsOpen: true) { [unowned self] in
                 processMonitor.open(.ports)
             },
         ]
@@ -65,19 +65,11 @@ extension AppDelegate {
 
     /// Adds a command to commands.disabled in the config file, then reloads. Returns a message for the footer.
     func disableCommand(_ id: String) -> String {
-        guard let url = configURL, let text = try? String(contentsOf: url, encoding: .utf8) else {
-            return "Couldn't read the config"
-        }
-        let ids = config.disabledCommands.union([id]).sorted()
-        let new = ConfigWriter.set(text, table: "commands", key: "disabled",
-                                   literal: "[" + ids.map(ConfigWriter.quote).joined(separator: ", ") + "]")
-        do {
-            _ = try Config.parse(new)
-            try new.write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            return "Couldn't save: \(error)"
-        }
-        reloadNow()
+        if let error = editConfig({ text in
+            let ids = config.disabledCommands.union([id]).sorted()
+            text = ConfigWriter.set(text, table: "commands", key: "disabled",
+                                       literal: "[" + ids.map(ConfigWriter.quote).joined(separator: ", ") + "]")
+        }) { return error }
         return "Disabled \(id)"
     }
 }

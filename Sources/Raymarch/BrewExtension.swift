@@ -21,9 +21,9 @@ final class BrewExtension: LauncherExtension {
     }
 
     var commands: [Command] {
-        [Command(id: "install", title: "install", keepsOpen: true) { [unowned self] in host.root("brew install ") },
-         Command(id: "uninstall", title: "uninstall", keepsOpen: true) { [unowned self] in host.root("brew uninstall ") },
-         Command(id: "upgrade", title: "upgrade all", keepsOpen: true) { [unowned self] in
+        [Command(id: "install", keepsOpen: true) { [unowned self] in host.root("brew install ") },
+         Command(id: "uninstall", keepsOpen: true) { [unowned self] in host.root("brew uninstall ") },
+         Command(id: "upgrade", customTitle: "upgrade all", keepsOpen: true) { [unowned self] in
              brew.run(.upgrade, [])
              host.root("")
          }]
@@ -48,17 +48,17 @@ final class BrewExtension: LauncherExtension {
         let showLog = { [unowned self] in host.present(logMode(action, args), "") }
         switch brew.state(for: action, args) {
         case nil:
-            return PanelItem(title: "\(action.verb) \(name)", iconPath: nil,
+            return PanelItem(title: "\(action.verb) \(name)",
                              symbol: host.symbol(Self.qualified(action.rawValue), "shippingbox"),
                              kind: ItemKind(label: "Homebrew"), keepsOpen: true, action: run)
         case .running(let status):
-            return PanelItem(title: "\(action.ongoing) \(name)", iconPath: nil, kind: ItemKind(label: status, standalone: true),
+            return PanelItem(title: "\(action.ongoing) \(name)", kind: ItemKind(label: status, standalone: true),
                              keepsOpen: true, busy: true, action: showLog)
         case .done(let status):
-            return PanelItem(title: "\(action.past) \(name)", iconPath: nil, symbol: "checkmark.circle",
+            return PanelItem(title: "\(action.past) \(name)", symbol: "checkmark.circle",
                              kind: ItemKind(label: status, standalone: true), keepsOpen: true, action: showLog)
         case .failed(let status):
-            return PanelItem(title: "Couldn't \(action.rawValue) \(name)", iconPath: nil, symbol: "xmark.octagon",
+            return PanelItem(title: "Couldn't \(action.rawValue) \(name)", symbol: "xmark.octagon",
                              kind: ItemKind(label: status, standalone: true), keepsOpen: true, action: showLog)
         }
     }
@@ -71,16 +71,16 @@ final class BrewExtension: LauncherExtension {
             let lines = brew.log(for: action, args).reversed().filter { needle.isEmpty || $0.localizedCaseInsensitiveContains(needle) }
             var job = item(action, args)
             if case .running = brew.state(for: action, args) {} else {
-                job = PanelItem(title: job.title, iconPath: nil, symbol: job.symbol, kind: ItemKind(label: "Run again"),
+                job = PanelItem(title: job.title, symbol: job.symbol, kind: ItemKind(label: "Run again"),
                                 keepsOpen: true) { [unowned self] in brew.run(action, args) }
             }
             return PanelResults([job] + lines.map { line in
-                PanelItem(title: line, iconPath: nil, symbol: Self.symbol(forLine: line), keepsOpen: true) {
+                PanelItem(title: line, symbol: Self.symbol(forLine: line), keepsOpen: true) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(line, forType: .string)
                 }
             })
-        }, onClose: { [unowned self] in host.root("") })
+        }, onClose: host.backToRoot)
     }
 
     private static func symbol(forLine line: String) -> String {

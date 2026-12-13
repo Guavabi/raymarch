@@ -60,19 +60,17 @@ final class ProcessMonitor {
 
     private func mode(_ listing: Listing) -> PanelMode {
         let list = listing.list
-        var mode = PanelMode(name: list.command, placeholder: list.placeholder) { [unowned self] query in
+        var mode = PanelMode(name: list.command, placeholder: list.placeholder, search: { [unowned self] query in
             if listing.watch == nil { watch(listing) }
             switch listing.snapshot {
             case nil:
-                return PanelResults([PanelItem(title: "Loading…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Loading…", keepsOpen: true, busy: true) {}])
             case .failure:
                 return PanelResults([message(list == .procs ? "Could not list processes" : "Could not list ports")])
             case .success(let snapshot):
                 return rows(snapshot, listing: listing, query: query)
             }
-        } onClose: { [unowned self] in
-            host.root("")
-        }
+        }, onClose: host.backToRoot)
         mode.onLeave = {
             listing.watch?.cancel()
             listing.watch = nil
@@ -135,7 +133,7 @@ final class ProcessMonitor {
 
     private func row(_ title: String, _ label: String, symbol: String, target: ProcessLists.RunningProcess?,
                      listing: Listing, query: String) -> PanelItem {
-        var item = PanelItem(title: title, iconPath: nil, symbol: symbol,
+        var item = PanelItem(title: title, symbol: symbol,
                              kind: ItemKind(label: label, standalone: true), keepsOpen: true,
                              launchTitle: "Terminate") { [unowned self] in
             confirm(target, signal: .terminate, listing: listing, query: query)
@@ -157,19 +155,19 @@ final class ProcessMonitor {
             let button: PanelItem
             switch state.step {
             case .confirm:
-                button = PanelItem(title: title, iconPath: nil, symbol: "exclamationmark.circle",
+                button = PanelItem(title: title, symbol: "exclamationmark.circle",
                                    kind: ItemKind(label: label, standalone: true), keepsOpen: true,
                                    launchTitle: signal.title) {
                     send(admin: false)
                 }
             case .administrator:
-                button = PanelItem(title: "Retry as administrator?", iconPath: nil, symbol: "lock",
+                button = PanelItem(title: "Retry as administrator?", symbol: "lock",
                                    kind: ItemKind(label: label, standalone: true), keepsOpen: true,
                                    launchTitle: "Retry as Administrator") {
                     send(admin: true)
                 }
             case .working:
-                button = PanelItem(title: "Sending \(signal.name)…", iconPath: nil, keepsOpen: true, busy: true) {}
+                button = PanelItem(title: "Sending \(signal.name)…", keepsOpen: true, busy: true) {}
             case .failed(let error):
                 button = message(error, action: back)
             }
@@ -209,7 +207,7 @@ final class ProcessMonitor {
     }
 
     private func message(_ title: String, action: @escaping () -> Void = {}) -> PanelItem {
-        PanelItem(title: title, iconPath: nil, symbol: "info.circle", keepsOpen: true, action: action)
+        PanelItem(title: title, symbol: "info.circle", keepsOpen: true, action: action)
     }
 
     // MARK: System calls (off the main thread)

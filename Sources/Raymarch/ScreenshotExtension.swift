@@ -15,9 +15,9 @@ final class ScreenshotExtension: LauncherExtension {
     init(accent: @escaping () -> NSColor) { self.accent = accent }
 
     var commands: [Command] {
-        [Command(id: "screen", title: "screen") { [unowned self] in screen() },
-         Command(id: "area", title: "area") { [unowned self] in area() },
-         Command(id: "ocr", title: "ocr") { [unowned self] in ocr() }]
+        [Command(id: "screen") { [unowned self] in screen() },
+         Command(id: "area") { [unowned self] in area() },
+         Command(id: "ocr") { [unowned self] in ocr() }]
     }
 
     private static var asked = false

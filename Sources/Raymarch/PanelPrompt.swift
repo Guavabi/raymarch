@@ -33,13 +33,13 @@ struct PanelPrompt {
     }
 
     private func notes(_ info: String) -> [PanelItem] {
-        Self.lines(info).map { PanelItem(title: $0, iconPath: nil, symbol: "info.circle", keepsOpen: true) {} }
+        Self.lines(info).map { PanelItem(title: $0, symbol: "info.circle", keepsOpen: true) {} }
     }
 
     func confirm(_ title: String, button: String, symbol: String, cancel: (() -> Void)? = nil,
                  done: @escaping () -> Void) {
         host.show(PanelMode(name: promptName, placeholder: "confirm") { _ in
-            PanelResults([PanelItem(title: title, iconPath: nil, symbol: symbol,
+            PanelResults([PanelItem(title: title, symbol: symbol,
                                     kind: ItemKind(label: button, standalone: true), keepsOpen: true, action: done)])
         } onClose: {
             if let cancel { cancel() } else { host.root("") }
@@ -67,7 +67,7 @@ struct PanelPrompt {
         var mode = PanelMode(name: promptName, placeholder: field.name.lowercased()) { q in
             let missing = field.isSecret && q.isEmpty
             let label = missing ? "Type the \(field.name.lowercased())" : last ? button : "Next"
-            let main = PanelItem(title: heading, iconPath: nil, symbol: symbol, kind: ItemKind(label: label, standalone: true), keepsOpen: true) {
+            let main = PanelItem(title: heading, symbol: symbol, kind: ItemKind(label: label, standalone: true), keepsOpen: true) {
                 guard !missing else { return }
                 if last { done(values + [q]) } else { step(title, info, fields, button, symbol, cancel, done, values + [q]) }
             }
@@ -140,10 +140,10 @@ struct PanelPrompt {
                 done(URL(fileURLWithPath: f.path))
             }
         }
-        let help = [PanelItem(title: title, iconPath: nil, symbol: "doc.badge.arrow.up", keepsOpen: true) {}] + notes(info)
-            + [PanelItem(title: "Type ~/ or / to look in a folder", iconPath: nil, symbol: "folder", keepsOpen: true) {}]
+        let help = [PanelItem(title: title, symbol: "doc.badge.arrow.up", keepsOpen: true) {}] + notes(info)
+            + [PanelItem(title: "Type ~/ or / to look in a folder", symbol: "folder", keepsOpen: true) {}]
         func rows(_ shown: [(found: Found, isFolder: Bool)], none: String) -> PanelResults {
-            let lead = shown.isEmpty ? [PanelItem(title: none, iconPath: nil, symbol: "questionmark.folder", keepsOpen: true) {}] : []
+            let lead = shown.isEmpty ? [PanelItem(title: none, symbol: "questionmark.folder", keepsOpen: true) {}] : []
             return PanelResults(count: lead.count + shown.count + help.count) { i in
                 if i < lead.count { return lead[i] }
                 let k = i - lead.count
@@ -176,7 +176,7 @@ struct PanelPrompt {
                 return rows(shown, none: types.isEmpty ? "No file here" : "No \(kinds) file or folder here")
             }
             guard let found = listing.found else {
-                return PanelResults([PanelItem(title: "Looking for \(kinds) files…", iconPath: nil, keepsOpen: true, busy: true) {}] + help)
+                return PanelResults([PanelItem(title: "Looking for \(kinds) files…", keepsOpen: true, busy: true) {}] + help)
             }
             let typed = q.trimmingCharacters(in: .whitespaces)
             let shown = typed.isEmpty ? found : Fuzzy.rank(typed, found, limit: .max, name: { $0.name })

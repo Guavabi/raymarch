@@ -95,7 +95,7 @@ final class FilesExtension: LauncherExtension {
     }
 
     private func item(_ hit: FileSearch.Hit) -> PanelItem {
-        PanelItem(title: hit.name, iconPath: nil, image: icon(hit.path),
+        PanelItem(title: hit.name, image: icon(hit.path),
                   kind: ItemKind(label: FileSearch.folder(of: hit.path, home: home), standalone: true),
                   restoresFocus: false) { [opener] in
             if !opener(hit.path) { NSWorkspace.shared.open(URL(fileURLWithPath: hit.path)) }

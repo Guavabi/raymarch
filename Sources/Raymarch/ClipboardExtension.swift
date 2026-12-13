@@ -32,11 +32,11 @@ final class ClipboardExtension: LauncherExtension {
     func disable() { stopTyping(); monitor.apply(nil) }
 
     var commands: [Command] {
-        [Command(id: "history", title: "history") { [unowned self] in
+        [Command(id: "history") { [unowned self] in
             monitor.retryPersistenceIfNeeded()
             host.present(mode, "")
          },
-         Command(id: "typewrite", title: "typewrite") { [unowned self] in typewrite() }]
+         Command(id: "typewrite") { [unowned self] in typewrite() }]
     }
 
     private func stopTyping() {
@@ -89,7 +89,7 @@ final class ClipboardExtension: LauncherExtension {
             return PanelResults(count: found.count) { [unowned self] i in
                 let entry = found[i]
                 let thumb = entry.image.flatMap { monitor.thumbnail($0, points: points) }
-                return PanelItem(title: entry.preview, iconPath: nil, symbol: thumb != nil ? nil : entry.image == nil ? "doc.text" : "photo", image: thumb,
+                return PanelItem(title: entry.preview, symbol: thumb != nil ? nil : entry.image == nil ? "doc.text" : "photo", image: thumb,
                                  detail: { [unowned self] in detail(entry) },
                                  copy: paste ? ("Copy", { [unowned self] in monitor.copy(entry) }) : nil,
                                  launchTitle: paste ? "Paste" : "Copy") { [unowned self] in
@@ -97,9 +97,7 @@ final class ClipboardExtension: LauncherExtension {
                     if paste { host.paste() }
                 }
             }
-        }, onClose: { [unowned self] in
-            host.root("")
-        }, showsDetail: true)
+        }, onClose: host.backToRoot, showsDetail: true)
     }
 
     private static let copiedFormat: DateFormatter = {

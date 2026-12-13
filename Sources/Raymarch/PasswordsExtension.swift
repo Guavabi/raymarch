@@ -185,15 +185,15 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     var commands: [Command] {
-        [Command(id: "search", title: "search") { [unowned self] in open(.password) },
-         Command(id: "username", title: "username") { [unowned self] in open(.username) },
-         Command(id: "add", title: "add", keepsOpen: true) { [unowned self] in add() },
-         Command(id: "sync", title: "sync", keepsOpen: true) { [unowned self] in showSync() },
-         Command(id: "import", title: "import", keepsOpen: true) { [unowned self] in chooseImport() },
-         Command(id: "browser_setup", title: "browser_setup", keepsOpen: true) { [unowned self] in browserSetup() },
-         Command(id: "sites", title: "sites", keepsOpen: true) { [unowned self] in showSites() },
-         Command(id: "audit", title: "audit", keepsOpen: true) { [unowned self] in openAudit() },
-         Command(id: "lock", title: "lock", keepsOpen: true) { [unowned self] in lock() }]
+        [Command(id: "search") { [unowned self] in open(.password) },
+         Command(id: "username") { [unowned self] in open(.username) },
+         Command(id: "add", keepsOpen: true) { [unowned self] in add() },
+         Command(id: "sync", keepsOpen: true) { [unowned self] in showSync() },
+         Command(id: "import", keepsOpen: true) { [unowned self] in chooseImport() },
+         Command(id: "browser_setup", keepsOpen: true) { [unowned self] in browserSetup() },
+         Command(id: "sites", keepsOpen: true) { [unowned self] in showSites() },
+         Command(id: "audit", keepsOpen: true) { [unowned self] in openAudit() },
+         Command(id: "lock", keepsOpen: true) { [unowned self] in lock() }]
     }
 
     // MARK: Search
@@ -215,19 +215,19 @@ final class PasswordsExtension: LauncherExtension {
     }
 
     private var searchMode: PanelMode {
-        PanelMode(name: Self.searchName, placeholder: placeholder) { [unowned self] q in
+        PanelMode(name: Self.searchName, placeholder: placeholder, search: { [unowned self] q in
             guard vault != nil else {
-                return PanelResults([PanelItem(title: "The vault is locked", iconPath: nil, symbol: "lock",
+                return PanelResults([PanelItem(title: "The vault is locked", symbol: "lock",
                                                kind: ItemKind(label: "Unlock", standalone: true), keepsOpen: true) { [unowned self] in
                     ready { [unowned self] in host.show(searchMode, "") }
                 }])
             }
             if entries.isEmpty {
                 return PanelResults([
-                    PanelItem(title: "The vault is empty", iconPath: nil, symbol: "tray", keepsOpen: true) {},
-                    PanelItem(title: "Import from KeePassXC", iconPath: nil, symbol: "square.and.arrow.down", keepsOpen: true) { [unowned self] in importKeePassXC() },
-                    PanelItem(title: "Import from Proton Pass", iconPath: nil, symbol: "square.and.arrow.down.on.square", keepsOpen: true) { [unowned self] in importProtonPass() },
-                    PanelItem(title: "Import from Apple Passwords", iconPath: nil, symbol: "apple.logo", keepsOpen: true) { [unowned self] in importApplePasswords() },
+                    PanelItem(title: "The vault is empty", symbol: "tray", keepsOpen: true) {},
+                    PanelItem(title: "Import from KeePassXC", symbol: "square.and.arrow.down", keepsOpen: true) { [unowned self] in importKeePassXC() },
+                    PanelItem(title: "Import from Proton Pass", symbol: "square.and.arrow.down.on.square", keepsOpen: true) { [unowned self] in importProtonPass() },
+                    PanelItem(title: "Import from Apple Passwords", symbol: "apple.logo", keepsOpen: true) { [unowned self] in importApplePasswords() },
                 ])
             }
             let shown = PasswordList.search(q, entries: entries, title: \.title, username: \.username)
@@ -238,7 +238,7 @@ final class PasswordsExtension: LauncherExtension {
                 let e = shown[i]
                 let title = PasswordList.entryTitle(e.title, url: e.url, username: e.username)
                 let text = wanted == .password ? e.password : e.username
-                var item = PanelItem(title: title, iconPath: nil, symbol: symbol,
+                var item = PanelItem(title: title, symbol: symbol,
                                      kind: e.username.isEmpty || e.username == title ? .password : ItemKind(label: e.username, standalone: true)) { [unowned self] in
                     fill(text, paste: paste)
                 }
@@ -255,9 +255,7 @@ final class PasswordsExtension: LauncherExtension {
                 item.extraActions = auditActions(e) { [unowned self] in host.refresh(Self.searchName) }
                 return item
             }
-        } onClose: { [unowned self] in
-            host.root("")
-        }
+        }, onClose: host.backToRoot)
     }
 
     private func fill(_ text: String, paste: Bool) {
@@ -655,17 +653,17 @@ final class PasswordsExtension: LauncherExtension {
     private func showAudit(_ query: String = "") {
         guard unlockSaved(), let vault else { ready { [unowned self] in showAudit() }; return }
         let found = vault.audit()
-        host.show(PanelMode(name: Self.auditName, placeholder: "passwords to clean up") { [unowned self] q in
+        host.show(PanelMode(name: Self.auditName, placeholder: "passwords to clean up", search: { [unowned self] q in
             let shown = q.trimmingCharacters(in: .whitespaces).isEmpty ? found
                 : Fuzzy.rank(q, found, limit: .max, name: { "\($0.kind.title) \($0.subject) " + $0.entries.map { $0.title + " " + $0.username }.joined(separator: " ") })
             if shown.isEmpty {
-                return PanelResults([PanelItem(title: found.isEmpty ? "Nothing to clean up" : "Nothing matches", iconPath: nil,
+                return PanelResults([PanelItem(title: found.isEmpty ? "Nothing to clean up" : "Nothing matches",
                                                symbol: "checkmark.circle", keepsOpen: true) {}])
             }
             return PanelResults(count: shown.count) { [unowned self] i in
                 let f = shown[i]
                 let label = f.entries.count > 1 ? "\(f.kind.title) · \(f.entries.count)" : f.kind.title
-                var item = PanelItem(title: f.subject, iconPath: nil, symbol: Self.symbol(f.kind),
+                var item = PanelItem(title: f.subject, symbol: Self.symbol(f.kind),
                                      kind: ItemKind(label: label, standalone: true), keepsOpen: true) { [unowned self] in
                     showFinding(f, back: q)
                 }
@@ -675,9 +673,7 @@ final class PasswordsExtension: LauncherExtension {
                 }
                 return item
             }
-        } onClose: { [unowned self] in
-            host.root("")
-        }, query)
+        }, onClose: host.backToRoot), query)
     }
 
     /// The entries of one finding beside their details, the one filled or changed last first. Enter shows
@@ -702,7 +698,7 @@ final class PasswordsExtension: LauncherExtension {
                 else if list.count > 1, f.kind != .reused { label = (i == 0 ? "likely current · " : "likely old · ") + label }
                 var title = e.username.isEmpty || e.username == name ? name : "\(name) · \(e.username)"
                 if showsPlaintext { title += "  ⟶  " + (e.password.isEmpty ? "(no password)" : e.password) }
-                var item = PanelItem(title: title, iconPath: nil,
+                var item = PanelItem(title: title,
                                      symbol: i == 0 && list.count > 1 && f.kind != .reused ? "checkmark.seal" : "key",
                                      kind: ItemKind(label: label, standalone: true), keepsOpen: true,
                                      detail: { [unowned self] in auditDetail(e, use: use, letter: letters[e.password] ?? "", when: when) }) { [unowned self] in
@@ -797,7 +793,7 @@ final class PasswordsExtension: LauncherExtension {
         rows.append(Row(title: "Back", symbol: "chevron.left", action: reopen))
         host.show(PanelMode(name: Self.statusName, placeholder: name) { _ in
             PanelResults(rows.map { r in
-                PanelItem(title: r.title, iconPath: nil, symbol: r.symbol,
+                PanelItem(title: r.title, symbol: r.symbol,
                           kind: r.label.isEmpty ? nil : ItemKind(label: r.label, standalone: true), keepsOpen: true) { r.action?() }
             })
         } onClose: { reopen() }, "")
@@ -805,8 +801,8 @@ final class PasswordsExtension: LauncherExtension {
 
     private func confirmDelete(_ list: [Entry], _ question: String, then: @escaping () -> Void) {
         host.show(PanelMode(name: Self.statusName, placeholder: question) { [unowned self] _ in
-            PanelResults([PanelItem(title: "No, keep \(list.count == 1 ? "it" : "them")", iconPath: nil, symbol: "xmark", keepsOpen: true) { then() },
-                          PanelItem(title: question, iconPath: nil, symbol: "trash", kind: ItemKind(label: "Delete", standalone: true), keepsOpen: true) { [unowned self] in
+            PanelResults([PanelItem(title: "No, keep \(list.count == 1 ? "it" : "them")", symbol: "xmark", keepsOpen: true) { then() },
+                          PanelItem(title: question, symbol: "trash", kind: ItemKind(label: "Delete", standalone: true), keepsOpen: true) { [unowned self] in
                 guard let vault else { return }
                 do {
                     for e in list { try vault.delete(e.id) }
@@ -901,28 +897,26 @@ final class PasswordsExtension: LauncherExtension {
         }
         rows.sort { a, b in a.visit.last != b.visit.last ? a.visit.last > b.visit.last : a.visit.url < b.visit.url }
         let dates = RelativeDateTimeFormatter()
-        host.show(PanelMode(name: Self.sitesName, placeholder: "sites where a password was filled") { q in
+        host.show(PanelMode(name: Self.sitesName, placeholder: "sites where a password was filled", search: { q in
             var shown = rows
             if !q.trimmingCharacters(in: .whitespaces).isEmpty {
                 shown = Fuzzy.rank(q, rows, limit: .max, name: { "\($0.visit.url) \($0.entry.title) \($0.entry.username)" })
             }
             if shown.isEmpty {
                 return PanelResults([PanelItem(title: rows.isEmpty ? "The browser extension filled no login yet" : "No site matches",
-                                               iconPath: nil, symbol: "link", keepsOpen: true) {}])
+                                               symbol: "link", keepsOpen: true) {}])
             }
             return PanelResults(count: shown.count) { i in
                 let (v, e) = shown[i]
                 let name = !e.title.isEmpty ? e.title : e.username
                 let when = dates.localizedString(for: Date(timeIntervalSince1970: Double(v.last) / 1000), relativeTo: Date())
                 let title = PasswordList.siteTitle(v.url)
-                return PanelItem(title: title, iconPath: nil, symbol: "link", kind: ItemKind(label: "\(name) · \(when)", standalone: true),
+                return PanelItem(title: title, symbol: "link", kind: ItemKind(label: "\(name) · \(when)", standalone: true),
                                  restoresFocus: false) {
                     if let url = URL(string: v.url) { NSWorkspace.shared.open(url) }
                 }
             }
-        } onClose: { [unowned self] in
-            host.root("")
-        }, "")
+        }, onClose: host.backToRoot), "")
     }
 
     // MARK: Sync
@@ -1019,21 +1013,19 @@ final class PasswordsExtension: LauncherExtension {
         guard syncs else { show([Row(title: "Sync is off (extensions.passwords.sync)", symbol: "xmark.octagon")]); return }
         results = []
         sync()
-        host.show(PanelMode(name: Self.statusName, placeholder: "passwords sync") { [unowned self] _ in
-            if let syncProblem { return PanelResults([PanelItem(title: syncProblem, iconPath: nil, symbol: "xmark.octagon", keepsOpen: true) {}]) }
+        host.show(PanelMode(name: Self.statusName, placeholder: "passwords sync", search: { [unowned self] _ in
+            if let syncProblem { return PanelResults([PanelItem(title: syncProblem, symbol: "xmark.octagon", keepsOpen: true) {}]) }
             if syncing && results.isEmpty {
-                return PanelResults([PanelItem(title: "Syncing…", iconPath: nil, keepsOpen: true, busy: true) {}])
+                return PanelResults([PanelItem(title: "Syncing…", keepsOpen: true, busy: true) {}])
             }
             if results.isEmpty {
-                return PanelResults([PanelItem(title: "No other device of yours is in the tailnet", iconPath: nil, symbol: "xmark.octagon", keepsOpen: true) {}])
+                return PanelResults([PanelItem(title: "No other device of yours is in the tailnet", symbol: "xmark.octagon", keepsOpen: true) {}])
             }
             return PanelResults(results.map { r in
-                PanelItem(title: r.device.name, iconPath: nil, symbol: r.ok ? "checkmark.circle" : r.device.online ? "xmark.circle" : "moon.zzz",
+                PanelItem(title: r.device.name, symbol: r.ok ? "checkmark.circle" : r.device.online ? "xmark.circle" : "moon.zzz",
                           kind: ItemKind(label: r.outcome, standalone: true), keepsOpen: true) { [unowned self] in sync() }
             })
-        } onClose: { [unowned self] in
-            host.root("")
-        }, "")
+        }, onClose: host.backToRoot), "")
     }
 
     // MARK: Messages
@@ -1054,14 +1046,12 @@ final class PasswordsExtension: LauncherExtension {
 
     /// Shows rows that say what happened; Enter on one with an action runs it.
     private func show(_ rows: [Row], placeholder: String = "passwords") {
-        host.show(PanelMode(name: Self.statusName, placeholder: placeholder) { _ in
+        host.show(PanelMode(name: Self.statusName, placeholder: placeholder, search: { _ in
             PanelResults(rows.map { r in
-                PanelItem(title: r.title, iconPath: nil, symbol: r.symbol,
+                PanelItem(title: r.title, symbol: r.symbol,
                           kind: r.label.isEmpty ? nil : ItemKind(label: r.label, standalone: true), keepsOpen: true, busy: r.busy) { r.action?() }
             })
-        } onClose: { [unowned self] in
-            host.root("")
-        }, "")
+        }, onClose: host.backToRoot), "")
     }
 }
 

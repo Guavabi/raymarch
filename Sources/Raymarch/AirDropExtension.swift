@@ -17,9 +17,9 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
     init(host: ExtensionHost) { self.host = host }
 
     var commands: [Command] {
-        [Command(id: "clipboard", title: "clipboard") { [unowned self] in sendClipboard() },
-         Command(id: "send", title: "send") { [unowned self] in sendFiles() },
-         Command(id: "receive", title: "receive", keepsOpen: true) { [unowned self] in receive() }]
+        [Command(id: "clipboard") { [unowned self] in sendClipboard() },
+         Command(id: "send") { [unowned self] in sendFiles() },
+         Command(id: "receive", keepsOpen: true) { [unowned self] in receive() }]
     }
 
     private func sendClipboard() {
@@ -161,15 +161,15 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
             let text = q.trimmingCharacters(in: .whitespaces)
             var rows: [PanelItem] = []
             if let receiveProblem {
-                rows.append(PanelItem(title: receiveProblem, iconPath: nil, symbol: "xmark.octagon", keepsOpen: true) {})
+                rows.append(PanelItem(title: receiveProblem, symbol: "xmark.octagon", keepsOpen: true) {})
             }
             let current = Self.discoverable
             let modes = Discoverable.allCases.map { mode -> PanelItem in
                 if switching == mode {
-                    return PanelItem(title: mode.title, iconPath: nil, kind: ItemKind(label: "Setting", standalone: true),
+                    return PanelItem(title: mode.title, kind: ItemKind(label: "Setting", standalone: true),
                                      keepsOpen: true, busy: true) {}
                 }
-                return PanelItem(title: mode.title, iconPath: nil, symbol: current == mode ? "checkmark.circle" : mode.symbol,
+                return PanelItem(title: mode.title, symbol: current == mode ? "checkmark.circle" : mode.symbol,
                                  kind: ItemKind(label: current == mode ? "Current" : "Set", standalone: true),
                                  keepsOpen: true) { [unowned self] in setDiscoverable(mode) }
             }
@@ -183,8 +183,8 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
             }
             if text.isEmpty {
                 rows += modes + [window]
-                if gathering { rows.append(PanelItem(title: "Finding received files…", iconPath: nil, keepsOpen: true, busy: true) {}) }
-                else if files.isEmpty { rows.append(PanelItem(title: "No files received with AirDrop", iconPath: nil, symbol: "tray", keepsOpen: true) {}) }
+                if gathering { rows.append(PanelItem(title: "Finding received files…", keepsOpen: true, busy: true) {}) }
+                else if files.isEmpty { rows.append(PanelItem(title: "No files received with AirDrop", symbol: "tray", keepsOpen: true) {}) }
                 else { rows += files }
                 return PanelResults(rows)
             }
@@ -199,10 +199,8 @@ final class AirDropExtension: NSObject, LauncherExtension, NSSharingServiceDeleg
 
     private func fail(_ message: String) {
         problem = message
-        host.present(PanelMode(name: "airdrop", placeholder: "airdrop") { [unowned self] _ in
-            PanelResults([PanelItem(title: problem, iconPath: nil, symbol: "xmark.octagon", keepsOpen: true) {}])
-        } onClose: { [unowned self] in
-            host.root("")
-        }, "")
+        host.present(PanelMode(name: "airdrop", placeholder: "airdrop", search: { [unowned self] _ in
+            PanelResults([PanelItem(title: problem, symbol: "xmark.octagon", keepsOpen: true) {}])
+        }, onClose: host.backToRoot), "")
     }
 }

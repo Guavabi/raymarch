@@ -6,7 +6,8 @@ struct Command {
     /// Key under [commands.symbols] and [hotkeys.commands] in the config. An extension's commands
     /// are "<extension>:<name>", e.g. "keepassxc:search"; it gives only the name and the prefix is added.
     var id: String
-    var title: String
+    var customTitle: String? = nil
+    var title: String { customTitle ?? id }
     var keepsOpen = false
     /// A symbol that replaces the configured one while it returns one, e.g. to show that the command is on.
     var stateSymbol: (() -> String?)? = nil
@@ -40,7 +41,7 @@ protocol LauncherExtension: AnyObject {
     /// Throwing leaves the extension off and logs why.
     func apply(_ settings: ExtensionSettings) throws
     /// Its commands, with ids that are just the name, e.g. "search"; the launcher adds "<id>:" and shows
-    /// that as the command's name, so the title given here is not shown.
+    /// that as the command's name, so any custom title is ignored.
     var commands: [Command] { get }
     /// Rows shown first for a query, e.g. a calculation's answer. Runs on every keystroke (and with an
     /// empty query when the launcher opens), so keep it cheap.
@@ -61,7 +62,7 @@ extension LauncherExtension {
 
     /// Its commands with their ids qualified; the qualified id is also the name shown, e.g. "spotify:play_pause".
     var qualifiedCommands: [Command] {
-        commands.map { var c = $0; c.id = "\(c.scope ?? Self.id):\(c.id)"; c.title = c.id; return c }
+        commands.map { var c = $0; c.id = "\(c.scope ?? Self.id):\(c.id)"; c.customTitle = nil; return c }
     }
     func apply(_ settings: ExtensionSettings) throws {}
     var commands: [Command] { [] }
@@ -82,6 +83,7 @@ struct ExtensionHost {
     let show: (PanelMode, _ query: String) -> Void
     /// Opens (or returns to) the root search with this text typed, the cursor at its end.
     let root: (_ query: String) -> Void
+    func backToRoot() { root("") }
     /// Replaces the search text and searches again.
     let setQuery: (String) -> Void
     /// Searches again in place if the panel is showing the named mode, e.g. once data has loaded.
