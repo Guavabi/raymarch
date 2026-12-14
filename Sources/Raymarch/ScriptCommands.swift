@@ -25,12 +25,12 @@ final class ScriptCommands {
 
     func command(_ id: String, _ script: ScriptCommand) -> Command {
         var command = Command(id: ScriptCommand.prefix + id, customTitle: script.name,
-                              keepsOpen: script.argument != nil || script.confirm || script.output == .show,
+                              keepsOpen: script.argument != nil || script.confirm || script.output == .show || script.isList,
                               defaultSymbol: script.symbol ?? "terminal") { [unowned self] in
-            if script.argument != nil { ask(id, script) }
+            if script.argument != nil && !script.isList { ask(id, script) }
             else { prepare(id, script, query: "") }
         }
-        if script.argument != nil {
+        if script.argument != nil || script.isList {
             command.withText = { [unowned self] query in prepare(id, script, query: query) }
         }
         return command
@@ -53,7 +53,7 @@ final class ScriptCommands {
         if script.confirm {
             PanelPrompt(host: host).confirm("Run \(script.name)?", button: "Run", symbol: symbol(id, script),
                                             cancel: { [unowned self] in
-                if script.argument != nil { ask(id, script, query: query) }
+                if script.argument != nil && !script.isList { ask(id, script, query: query) }
                 else { host.root("") }
             }) { [unowned self] in
                 if isCurrent(id, script) { run(id, script, query: query) }
@@ -73,6 +73,7 @@ final class ScriptCommands {
     }
 
     private func run(_ id: String, _ script: ScriptCommand, query: String) {
+        if script.isList { showItems(id, script, query: query); return }
         let result = script.output == .show ? Run() : nil
         if let result { showOutput(result, title: script.name, symbol: symbol(id, script)) }
         else { dismiss() }
@@ -83,7 +84,7 @@ final class ScriptCommands {
                 fail(script, problem.message, stderr: problem.stderr)
             case .success(let output):
                 switch script.output {
-                case .silent: break
+                case .silent, .items, .search: break
                 case .copy: Self.copy(output)
                 case .paste:
                     Self.copy(output)
@@ -96,6 +97,82 @@ final class ScriptCommands {
                     do { try await Self.notify(script.name, output: output) }
                     catch { fail(script, "Could not send the notification", stderr: error.localizedDescription) }
                 }
+            }
+        }
+    }
+
+    /// Static lists filter in memory. Live searches serialize work and keep only the newest query.
+    private final class Search {
+        let mode = "script-items-" + UUID().uuidString
+        var query: String?
+        var task: Task<Void, Never>?
+        var rows: [ScriptItem]?
+        var error: String?
+    }
+
+    private func showItems(_ id: String, _ script: ScriptCommand, query: String) {
+        let state = Search()
+        let live = script.output == .search
+        let icon = symbol(id, script)
+        host.show(PanelMode(name: state.mode, placeholder: script.argument ?? script.name, search: { [unowned self] text in
+            let input = live ? text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            if state.query != input {
+                state.query = input
+                state.error = nil
+                state.rows = nil
+                if state.task == nil { loadItems(state, id, script) }
+            }
+            if live && input.isEmpty { return .empty }
+            if let error = state.error {
+                return PanelResults([PanelItem(title: error, symbol: "exclamationmark.triangle", keepsOpen: true) {}])
+            }
+            guard var rows = state.rows else {
+                return PanelResults([PanelItem(title: "Running \(script.name)…", keepsOpen: true, busy: true) {}])
+            }
+            if !live && !text.isEmpty {
+                rows = Fuzzy.rank(text, rows, limit: .max, name: { $0.title + " " + ($0.url?.absoluteString ?? "") })
+            }
+            if rows.isEmpty {
+                return PanelResults([PanelItem(title: "No matches", keepsOpen: true) {}])
+            }
+            return PanelResults(count: rows.count) { i in
+                let row = rows[i]
+                let label = row.label ?? row.url.map { SavedLinks.name($0.absoluteString) } ?? "Copy"
+                return PanelItem(title: row.title, symbol: icon, kind: ItemKind(label: label, standalone: true),
+                                 restoresFocus: row.url == nil, detail: {
+                    PanelDetail(id: row.title + (row.detail ?? ""), preview: .text(row.detail ?? row.title), wrapsWords: true)
+                }, launchTitle: row.url == nil ? "Copy" : "Open") {
+                    if let url = row.url { NSWorkspace.shared.open(url) }
+                    else { Self.copy(row.title) }
+                }
+            }
+        }, onClose: host.backToRoot, showsDetail: live, staysOpen: live, onLeave: {
+            state.task?.cancel()
+        }), query)
+    }
+
+    private func loadItems(_ state: Search, _ id: String, _ script: ScriptCommand) {
+        state.task = Task { [weak self] in
+            defer { state.task = nil }
+            while let input = state.query, !Task.isCancelled {
+                if script.output == .search {
+                    if input.isEmpty { state.rows = nil; return }
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    guard input == state.query else { continue }
+                }
+                guard !Task.isCancelled, let self, isCurrent(id, script) else { return }
+                let result = await ScriptRunner.run(script, query: input)
+                guard !Task.isCancelled else { return }
+                guard input == state.query else { continue }
+                switch result {
+                case .failure(let failure):
+                    state.error = ScriptRunner.outputLines(failure.stderr).first ?? failure.message
+                case .success(let text):
+                    do { state.rows = try ScriptItem.decode(text) }
+                    catch { state.error = "Invalid results from \(script.name): \(error)" }
+                }
+                host.refresh(state.mode)
+                return
             }
         }
     }

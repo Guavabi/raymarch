@@ -37,6 +37,7 @@ public enum ScriptRunner {
             process.executableURL = URL(fileURLWithPath: interpreter)
             process.arguments = ["-E", "-e", LuaCommands.bootstrap]
             environment["RAYMARCH_LUA_FILE"] = lua.file.path
+            environment["RAYMARCH_ITEMS"] = script.isList ? "1" : "0"
             environment["RAYMARCH_CHECK"] = checkLua ? "1" : "0"
             do {
                 let input = try Capture()

@@ -68,4 +68,42 @@ import Testing
         }
         #expect(failure.stderr.contains("test.lua"))
     }
+
+    @Test func structuredResultsOnlyOpenWebLinks() throws {
+        for url in ["file:///tmp/foo", "javascript:alert(1)", "relative", "http:///missing-host"] {
+            #expect(throws: ConfigError.self) {
+                try ScriptItem.decode(#"[{"title":"Title","url":"\#(url)"}]"#)
+            }
+        }
+        #expect(throws: ConfigError.self) { try ScriptItem.decode(#"[{"title":""}]"#) }
+        #expect(try ScriptItem.decode("[]").isEmpty)
+    }
+
+    @Test(.enabled(if: LuaCommands.interpreter != nil))
+    func structuredResultsPreserveTextAndLinks() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for mode in ["items", "search"] {
+            let file = root.appendingPathComponent("commands/results.lua")
+            try #"""
+            --[[raymarch
+            output = "\#(mode)"
+            argument = "Type to filter"
+            ]]
+            return {
+                {title = raymarch.query, label = "noun", detail = "first\nsecond"},
+                {title = "Open", url = "https://example.org/test?q=one&b=2"}
+            }
+            """#.write(to: file, atomically: true, encoding: .utf8)
+            let commands = LuaCommands(configURL: root.appendingPathComponent("config.toml"))
+            let script = try #require(commands.scripts["lua:results"])
+            #expect(script.isList)
+            let query = "🍋 \"quote\" \\ \t\n"
+            let json = try await ScriptRunner.run(script, query: query).get()
+            let rows = try ScriptItem.decode(json)
+            #expect(rows.count == 2)
+            #expect(rows[0].title == query && rows[0].label == "noun" && rows[0].detail == "first\nsecond")
+            #expect(rows[1].url?.absoluteString == "https://example.org/test?q=one&b=2")
+        }
+    }
 }

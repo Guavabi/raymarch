@@ -68,6 +68,23 @@ public struct LuaCommands: Sendable {
     local run = assert(load(io.read("*a"), "@" .. path, "t", _ENV))
     if os.getenv("RAYMARCH_CHECK") == "1" then return end
     local result = run(raymarch)
+    if type(result) == "table" and os.getenv("RAYMARCH_ITEMS") == "1" then
+        local function quote(s)
+            assert(type(s) == "string", "item fields must be strings")
+            return '"' .. s:gsub('[%c"\\]', function(c)
+                return string.format("\\u%04x", string.byte(c))
+            end) .. '"'
+        end
+        local rows = {}
+        for i, item in ipairs(result) do
+            local fields = {}
+            for _, key in ipairs({"title", "label", "detail", "url"}) do
+                if item[key] then fields[#fields+1] = quote(key) .. ":" .. quote(item[key]) end
+            end
+            rows[i] = "{" .. table.concat(fields, ",") .. "}"
+        end
+        result = "[" .. table.concat(rows, ",") .. "]"
+    end
     if type(result) == "table" then result = table.concat(result, "\n") end
     if result ~= nil then io.write(result) end
     """#

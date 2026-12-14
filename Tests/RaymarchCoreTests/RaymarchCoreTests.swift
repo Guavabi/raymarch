@@ -28,13 +28,13 @@ import Testing
         [aliases.commands]
         "dictionary:search" = "dw"
         [commands.symbols]
-        "dictionary:reverse" = "book"
+        "dictionary:search" = "book"
         """
         let config = try Config.parse(text)
         #expect(config.search.fallbacks == ["words:dictionary"])
         #expect(config.commandHotkeys["words:dictionary"] != nil)
         #expect(config.commandAliases["words:dictionary"] == ["dw"])
-        #expect(config.commandSymbols["words:reverse_dictionary"] == "book")
+        #expect(config.commandSymbols["words:dictionary"] == "book")
         #expect(config.commandSymbols["words:synonym_search"] == "text.book.closed")
         let removed = ConfigWriter.set(text, table: "aliases.commands", key: "words:dictionary", value: nil)
         #expect(try Config.parse(removed).commandAliases["words:dictionary"] == nil)

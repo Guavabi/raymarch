@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Kept by name for --bench and --clipboard.
     lazy var clipboard = ClipboardExtension(host: extensionHost)
     lazy var symbols = SymbolsExtension(host: extensionHost)
-    /// Kept by name for --dictionary, --synonyms and --reverse.
+    /// Kept by name for --dictionary and --synonyms.
     lazy var dictionary = DictionaryExtension(host: extensionHost) { [unowned self] in panel.isVisible }
     /// Kept by name: the files extension opens PDFs through it.
     private lazy var pdf = PDFExtension(host: extensionHost)

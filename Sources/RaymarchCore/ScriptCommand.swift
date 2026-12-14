@@ -4,7 +4,7 @@ public struct ScriptCommand: Equatable, Sendable {
     public static let prefix = "script:"
 
     public enum Output: String, CaseIterable, Sendable {
-        case silent, copy, paste, show, notify
+        case silent, copy, paste, show, notify, items, search
     }
 
     public let name: String
@@ -15,6 +15,7 @@ public struct ScriptCommand: Equatable, Sendable {
     public let cwd: String?
     public let timeout: TimeInterval
     public let confirm: Bool
+    public var isList: Bool { output == .items || output == .search }
     var lua: LuaCommands.Module? = nil
 
     /// Quotes the expansion as one shell word. The query itself stays out of the shell source.
@@ -70,5 +71,25 @@ public struct ScriptCommand: Equatable, Sendable {
                                              timeout: timeout, confirm: read("confirm", as: \.bool, expected: "a boolean") ?? false)
         }
         return commands
+    }
+}
+
+/// A structured result either opens a web link or copies its title.
+public struct ScriptItem: Decodable, Sendable {
+    public let title: String
+    public let label: String?
+    public let detail: String?
+    public let url: URL?
+
+    public static func decode(_ text: String) throws -> [ScriptItem] {
+        let items = try JSONDecoder().decode([ScriptItem].self, from: Data(text.utf8))
+        for item in items {
+            guard !item.title.isEmpty else { throw ConfigError("Missing item title") }
+            if let url = item.url {
+                guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+                      url.host?.isEmpty == false else { throw ConfigError("Invalid web address for \(item.title)") }
+            }
+        }
+        return items
     }
 }

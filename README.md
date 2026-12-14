@@ -28,7 +28,7 @@ Press `⌥Space` to open the launcher. Type an app or command name and press `Re
 | Browser autofill | `passwords:browser_setup`, `passwords:sites` | Set up autofill in a Chromium browser or open a saved site. |
 | App removal | `[extensions.uninstall]` | Select an app and press `⌘X`. Review its files before removal. For a Homebrew cask, Raymarch also runs `brew uninstall --zap --force`. |
 | Words | `words:dictionary`, `words:synonym_search` | Look up definitions or synonyms in the macOS dictionaries. Press Enter to copy a result. |
-| Semantic search | `[extensions.semantic]`, `words:reverse_dictionary` | Find an app, command, or word by meaning. Both need a local embeddings server. For reverse lookup, set `reverse = true` in `[extensions.dictionary]`. |
+| Semantic search | `[extensions.semantic]` | Find an app or command by meaning with a local embeddings server. |
 | Transcription | `transcribe:record`, `transcribe:history`, `transcribe:models` | Dictate on device, browse past transcripts, or check model downloads. |
 
 **Browser setup.** Run `passwords:browser_setup`. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the folder shown in Finder. Press `⌘⇧L` to fill the last login used on a site. Credential reads and writes require macOS authentication. Entries match exact origins; choose a login in the popup search to explicitly link another origin.
@@ -87,6 +87,28 @@ Delete the file to remove the command. With `live_reload` on, saves take effect 
 - Discovery runs in the background. Only invoking a command starts a fresh Lua process.
   Raymarch looks in `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`.
   Run `raymarch --check` to validate headers and compile command files without executing them.
+
+For a filterable list of links, use **items**. The script runs once when opened.
+Raymarch filters the returned titles and addresses locally.
+
+```lua
+--[[raymarch
+name = "Project Links"
+output = "items"
+argument = "Filter links"
+]]
+return {
+    {title = "Issues", url = "https://example.org/issues"},
+    {title = "Docs", url = "https://example.org/docs"}
+}
+```
+
+Use **search** for live results. Raymarch waits for a 150 ms pause in typing,
+runs at most one query at a time per panel, and discards stale results. The argument
+sets the search placeholder. Return a list of records with a required title and
+optional label, detail text, and HTTP or HTTPS URL. Enter opens the URL or copies
+the title. The detail pane appears in search mode. Helpers can write the same
+records as one JSON array to stdout. Keep diagnostic messages on stderr.
 
 Only install trusted scripts. They run with your account's access. Keep untrusted
 input out of shell commands such as `os.execute`.

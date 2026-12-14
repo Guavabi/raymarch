@@ -36,7 +36,6 @@ public enum CommandDescriptions {
         "words:synonym_search": "Find synonyms and similar words in the thesaurus and copy a word or phrase",
         "words:dictionary": "Look up a word in the dictionary: its definition, meaning, synonyms and origin; thesaurus",
         "ai:ask": "Ask a local AI model (Qwen) a question and read its answer; chat, LLM, assistant",
-        "words:reverse_dictionary": "Reverse dictionary: describe a meaning and find the word for it",
         "system_settings:search": "Open a pane of System Settings; macOS preferences, control panel",
         "menu_bar:search": "Search and click the menu items of the front app; run a menu command",
         "keepassxc:search": "Search the KeePassXC password database and copy a password",

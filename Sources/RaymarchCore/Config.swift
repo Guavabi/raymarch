@@ -88,7 +88,7 @@ public struct Config {
         return try Config(TOMLValue.merge(defaults, user))
     }
 
-    static let wordCommands = ["dictionary:search": "words:dictionary", "dictionary:reverse": "words:reverse_dictionary"]
+    static let wordCommands = ["dictionary:search": "words:dictionary"]
     static let commandTables = [("commands", "symbols"), ("hotkeys", "commands"), ("hotkeys", "launcher"), ("aliases", "commands")]
 
     public static func load(from url: URL) throws -> Config {

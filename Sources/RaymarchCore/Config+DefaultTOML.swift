@@ -218,7 +218,6 @@ extension Config {
     "symbols:unicode" = "character.textbox"
     "words:dictionary" = "book"
     "words:synonym_search" = "text.book.closed"
-    "words:reverse_dictionary" = "text.magnifyingglass"
     "raymarch:settings" = "gearshape"
     "raymarch:keybinds" = "keyboard"
     "raymarch:extensions" = "puzzlepiece.extension"
@@ -335,21 +334,6 @@ extension Config {
     placeholder = "define a word"
     use_typed = true     # its hotkey, pressed with text typed in the root search, looks up that text; false = the selected word
     keep_open = true     # word lookups stay open when focus moves to another window or app, so you can read while you work there; escape or the hotkey closes them. false = as close_on_focus_loss says
-    # words:reverse_dictionary finds a word from its meaning: "fear of small spaces" finds claustrophobia. A local
-    # embedding model compares the typed text with the definitions of each word. Needs an OpenAI-compatible
-    # embeddings server on this Mac, e.g. oMLX with EmbeddingGemma 2; nothing leaves the Mac. The first time
-    # it opens, each word of reverse_words that the dictionary has is embedded (50,000 words in about 90
-    # seconds; raymarch --index-words does it ahead). The vectors are kept in
-    # ~/Library/Caches/dev.raymarch.Raymarch/words.index, and made again when a setting below changes.
-    reverse = false
-    reverse_placeholder = "describe a word"
-    reverse_url = "http://127.0.0.1:8000/v1"   # the server; /embeddings is added
-    reverse_model = "embeddinggemma-2-bf16"
-    reverse_api_key = ""         # sent as a Bearer token; empty = none
-    reverse_dimensions = 256     # numbers in each vector: 128, 256, 512 or 768 with EmbeddingGemma; 0 = the model's own. Fewer is a smaller index
-    reverse_words = "/usr/share/dict/words"   # a file with a word on each line
-    reverse_limit = 30           # the most words shown
-
     # Files: names from the Spotlight index, listed after apps and commands as you type. Each word typed
     # matches the start of a word in the name, so "inv 24" finds "Invoice-2024.pdf".
     [extensions.files]
