@@ -323,6 +323,7 @@ extension Config {
     typewrite_delay_ms = 8
 
     # Dictionary: words:dictionary looks up what you type, or the selected word, in the macOS dictionaries.
+    # For a misspelling or partial word, Enter opens a suggested spelling with its definitions.
     # The list has the definitions, the synonyms and the origin, with the part of speech short at the right
     # ("adj."); the pane beside it has the whole text of the selected one, with its examples.
     # words:synonym_search lists individual synonyms from the thesaurus. Enter copies the selected word or phrase.
