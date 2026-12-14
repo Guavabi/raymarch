@@ -47,6 +47,8 @@ public struct Config {
     public var buriedCommands: [String]
     /// Commands defined under [scripts.<id>], keyed by id without the "script:" prefix.
     public var scripts: [String: ScriptCommand]
+    /// Link lists defined under [link_groups.<id>], keyed by id; each is the command "<id>:".
+    public var linkGroups: [String: LinkGroup]
     /// Global hotkeys set for apps, keyed by app name as written.
     public var appHotkeys: [String: KeyCombo]
     /// Global hotkeys set for commands, keyed by command id.
@@ -238,6 +240,7 @@ public struct Config {
         buriedApps = try strings("buried", "apps")
         buriedCommands = try commandIDs("buried", "commands")
         scripts = try ScriptCommand.parse(root["scripts"])
+        linkGroups = try LinkGroup.parse(root["link_groups"])
         appHotkeys = try hotkeys("apps")
         commandHotkeys = try hotkeys("commands")
         launcherHotkeys = try hotkeys("launcher")

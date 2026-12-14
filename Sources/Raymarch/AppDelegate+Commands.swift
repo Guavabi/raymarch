@@ -60,7 +60,35 @@ extension AppDelegate {
             },
         ]
         let scripts = config.scripts.sorted { $0.key < $1.key }.map { scriptCommands.command($0.key, $0.value) }
-        return (list + activeExtensions.flatMap { $0.qualifiedCommands } + scripts).filter { !config.disabledCommands.contains($0.id) }
+        let groups = config.linkGroups.sorted { $0.key < $1.key }.map { id, group in
+            Command(id: LinkGroup.commandID(id), keepsOpen: true, defaultSymbol: "link") { [unowned self] in
+                showLinkGroup(id, group)
+            }
+        }
+        return (list + activeExtensions.flatMap { $0.qualifiedCommands } + scripts + groups).filter { !config.disabledCommands.contains($0.id) }
+    }
+
+    /// Lists a link group's links; typing filters them by title or address, Enter opens one.
+    func showLinkGroup(_ id: String, _ group: LinkGroup) {
+        let links = group.links
+        extensionHost.show(PanelMode(name: "link-group-" + id, placeholder: "\(LinkGroup.commandID(id)) links", search: { q in
+            var shown = links
+            if !q.trimmingCharacters(in: .whitespaces).isEmpty {
+                shown = Fuzzy.rank(q, links, limit: .max, name: { "\($0.title) \(SavedLinks.name($0.url.absoluteString))" })
+            }
+            if shown.isEmpty {
+                return PanelResults([PanelItem(title: links.isEmpty ? "No links in this group" : "No link matches",
+                                               symbol: "link", keepsOpen: true) {}])
+            }
+            return PanelResults(count: shown.count) { i in
+                let link = shown[i]
+                return PanelItem(title: link.title, symbol: "link",
+                                 kind: ItemKind(label: SavedLinks.name(link.url.absoluteString), standalone: true),
+                                 restoresFocus: false) {
+                    NSWorkspace.shared.open(link.url)
+                }
+            }
+        }, onClose: extensionHost.backToRoot), "")
     }
 
     /// Adds a command to commands.disabled in the config file, then reloads. Returns a message for the footer.

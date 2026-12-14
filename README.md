@@ -50,6 +50,14 @@ run = "say -- {query}"
 argument = "text to speak"
 ```
 
+To group web links under one command, add a table under `[link_groups]`. The example below adds `work:`, which lists its links. Type to filter them and press `Return` to open one:
+
+```toml
+[link_groups.work]
+"Issue tracker" = "https://tracker.example.com"
+"Build status" = "https://ci.example.com"
+```
+
 ## Development
 
 ```sh
