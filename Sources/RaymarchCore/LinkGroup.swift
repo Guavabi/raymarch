@@ -1,6 +1,6 @@
 import Foundation
 
-/// A named list of web links under [link_groups.<id>], shown as the command "<id>:". The command opens
+/// A named list of web links under [link_groups.<id>], shown as the command "<id>:search". The command opens
 /// a list of its links; typing filters them by title or address, and Enter opens one.
 public struct LinkGroup: Equatable, Sendable {
     public struct Link: Equatable, Sendable {
@@ -11,8 +11,8 @@ public struct LinkGroup: Equatable, Sendable {
 
     public let links: [Link]
 
-    /// The command id of a group: "<id>:".
-    public static func commandID(_ id: String) -> String { id + ":" }
+    /// The command id of a group: "<id>:search".
+    public static func commandID(_ id: String) -> String { id + ":search" }
 
     static func parse(_ value: TOMLValue?) throws -> [String: LinkGroup] {
         guard let value else { return [:] }

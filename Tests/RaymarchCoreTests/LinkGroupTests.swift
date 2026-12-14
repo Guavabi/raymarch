@@ -13,7 +13,7 @@ import Testing
         let group = try #require(config.linkGroups["media"])
         #expect(group.links.map(\.title) == ["Family start page", "Radarr movies"])
         #expect(group.links[1].url == URL(string: "http://mini.example:7878"))
-        #expect(LinkGroup.commandID("media") == "media:")
+        #expect(LinkGroup.commandID("media") == "media:search")
     }
 
     @Test func rejectsBadEntries() {

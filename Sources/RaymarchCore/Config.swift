@@ -47,7 +47,7 @@ public struct Config {
     public var buriedCommands: [String]
     /// Commands defined under [scripts.<id>], keyed by id without the "script:" prefix.
     public var scripts: [String: ScriptCommand]
-    /// Link lists defined under [link_groups.<id>], keyed by id; each is the command "<id>:".
+    /// Link lists defined under [link_groups.<id>], keyed by id; each is the command "<id>:search".
     public var linkGroups: [String: LinkGroup]
     /// Global hotkeys set for apps, keyed by app name as written.
     public var appHotkeys: [String: KeyCombo]

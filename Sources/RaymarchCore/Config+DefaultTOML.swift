@@ -655,7 +655,7 @@ extension Config {
     # cwd = "~"
     # timeout = 10
 
-    # Group web links under one command. [link_groups.<id>] adds the command "<id>:". It lists the
+    # Group web links under one command. [link_groups.<id>] adds the command "<id>:search". It lists the
     # group's links; type to filter them by title or address, and press Enter to open one.
     # Each key is a link's title and its value the address. The id can use letters, digits, "_" and "-".
     #
