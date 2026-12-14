@@ -57,6 +57,9 @@ if args.contains("--check") {
     do {
         let url = try ConfigLocation.ensureExists()
         let c = try Config.load(from: url)
+        let lua = LuaCommands(configURL: url)
+        try lua.validate()
+        for id in lua.scripts.keys.sorted() { print("script:\(id)") }
         print("config ok: \(url.path)")
         print("hotkey: \(c.hotkey)")
         let apps = AppIndex.scan(paths: c.search.paths, maxDepth: c.search.maxDepth)

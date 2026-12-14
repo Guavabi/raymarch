@@ -59,7 +59,7 @@ extension AppDelegate {
                 processMonitor.open(.ports)
             },
         ]
-        let scripts = config.scripts.sorted { $0.key < $1.key }.map { scriptCommands.command($0.key, $0.value) }
+        let scripts = (Array(config.scripts) + Array(luaScripts)).sorted { $0.key < $1.key }.map { scriptCommands.command($0.key, $0.value) }
         let groups = config.linkGroups.sorted { $0.key < $1.key }.map { id, group in
             Command(id: LinkGroup.commandID(id), keepsOpen: true, defaultSymbol: "link") { [unowned self] in
                 showLinkGroup(id, group)

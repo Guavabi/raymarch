@@ -58,6 +58,39 @@ To group web links under one command, add a table under `[link_groups]`. The exa
 "Build status" = "https://ci.example.com"
 ```
 
+### Optional Lua commands
+
+Install Lua with `brew install lua`. Save this file as `~/.config/raymarch/commands/slug.lua`
+(or use `$XDG_CONFIG_HOME/raymarch/commands/`). Search for **Copy Slug** and enter some text.
+
+```lua
+--[[raymarch
+name = "Copy Slug"
+argument = "Text"
+output = "copy"
+symbol = "link"
+]]
+return raymarch.query:lower():gsub("[^a-z0-9]+", "-"):gsub("^%-", ""):gsub("%-$", "")
+```
+
+Each top-level `.lua` file adds one command. Use letters, digits, hyphens and underscores
+in the filename. Its ID is `script:lua:slug` for aliases, hotkeys, symbols and disabling.
+Delete the file to remove the command. With `live_reload` on, saves take effect automatically.
+
+- The optional TOML header starts on the first line. It accepts `name`, `symbol`, `argument`
+  (prompt label), `confirm`, `timeout` (seconds, default 30), `cwd` and `output`.
+- `raymarch.query` holds the input verbatim or an empty string. `raymarch.directory` is
+  the commands folder. For shared code, put a module in `commands/lib/text.lua` and
+  call `require("lib.text")`. Files in subdirectories never appear as commands.
+- Return text, a number or a list of lines. Printed output also counts. The default
+  `show` opens a filterable list. Other modes are `copy`, `paste`, `notify` and `silent`.
+- Discovery runs in the background. Only invoking a command starts a fresh Lua process.
+  Raymarch looks in `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`.
+  Run `raymarch --check` to validate headers and compile command files without executing them.
+
+Only install trusted scripts. They run with your account's access. Keep untrusted
+input out of shell commands such as `os.execute`.
+
 ## Development
 
 ```sh

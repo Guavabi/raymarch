@@ -27,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var configModified: Date?
     /// Watches the config's directory while live_reload is on.
     var configWatcher: DirectoryWatcher?
+    var luaScripts: [String: ScriptCommand] = [:]
+    var luaLoad: Task<Void, Never>?
+
     var hotKey: HotKey?
     var panel: LauncherPanel!
     var apps: [AppEntry] = [] {
@@ -100,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         colorPicker.apply(config.colorPicker)
         registerHotKey()
         watchConfig()
+        reloadLua()
         rescan()
         if CommandLine.arguments.contains("--show") { panel.present(startMode) }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
@@ -147,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var pdf = PDFExtension(host: extensionHost)
     lazy var processMonitor = ProcessMonitor(host: extensionHost) { [unowned self] in config.macosRefresh }
     lazy var scriptCommands = ScriptCommands(host: extensionHost, current: { [unowned self] id in
-        config.disabledCommands.contains(ScriptCommand.prefix + id) ? nil : config.scripts[id]
+        config.disabledCommands.contains(ScriptCommand.prefix + id) ? nil : (config.scripts[id] ?? luaScripts[id])
     }, dismiss: { [unowned self] in
         if panel.isVisible { panel.dismiss() }
     }, paste: { [unowned self] in
