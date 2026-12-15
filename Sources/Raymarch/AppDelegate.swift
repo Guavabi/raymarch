@@ -119,7 +119,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Every extension Raymarch has; each is used only while its [extensions.<id>] table enables it.
     lazy var allExtensions: [LauncherExtension] = [
         raymarch,
-        clipboard, symbols, CalculatorExtension(host: extensionHost), NaturalCalcExtension(host: extensionHost), BrewExtension(host: extensionHost), ScreenshotExtension { [unowned self] in NSColor(config.appearance.accent) },
+        clipboard, symbols, CalculatorExtension(host: extensionHost), NaturalCalcExtension(host: extensionHost), BrewExtension(host: extensionHost),
+        ScreenshotExtension(accent: { [unowned self] in NSColor(config.appearance.accent) }, dismissLauncher: { [unowned self] in
+            guard panel.isVisible else { return nil }
+            let previous = panel.previousApp
+            panel.dismiss(restoreFocus: false)
+            return previous
+        }),
         dictionary,
         KeePassXCExtension(host: extensionHost), PasswordsExtension(host: extensionHost),
         SpotifyExtension(host: extensionHost, settings: { [unowned self] in config.extensions["ai"] },

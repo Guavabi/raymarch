@@ -3,7 +3,7 @@ import AppKit
 /// A drag over any display picks a rectangle. Each command gives the rectangle a border of its own, so the
 /// border shows which command is active. Escape, a right click or a click with no drag cancels.
 @MainActor
-final class RegionSelector {
+final class RegionSelector: NSObject {
     enum Border { case solid, dashed }
 
     private var windows: [NSWindow] = []
@@ -12,10 +12,15 @@ final class RegionSelector {
 
     /// `done` gets the rectangle in the coordinates of screencapture -R (points, origin at the top left
     /// of the main display), or nil after a cancel. The windows are off the screen before `done` runs.
-    func begin(border: Border, color: NSColor, done: @escaping (CGRect?) -> Void) {
-        guard windows.isEmpty else { return }
+    func begin(border: Border, color: NSColor, returningTo app: NSRunningApplication? = nil,
+               done: @escaping (CGRect?) -> Void) {
+        // A second shortcut starts over without switching away and back between selections.
+        let previous = app ?? (NSApp.isActive ? previousApp : NSWorkspace.shared.frontmostApplication)
+        end(nil, restoreFocus: false)
         self.done = done
-        previousApp = NSApp.isActive ? nil : NSWorkspace.shared.frontmostApplication
+        previousApp = previous
+        let screens = NSScreen.screens
+        guard let top = screens.first?.frame.maxY else { cancel(); return }
         // macOS can refuse activation from a hotkey. Use the same fallback as the launcher.
         if !NSApp.isActive {
             NSApp.activate(ignoringOtherApps: true)
@@ -24,8 +29,7 @@ final class RegionSelector {
                 AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             }
         }
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        for screen in NSScreen.screens {
+        for screen in screens {
             let frame = screen.frame
             let view = RegionView(frame: NSRect(origin: .zero, size: frame.size))
             view.border = border
@@ -46,21 +50,42 @@ final class RegionSelector {
             window.contentView = view
             window.setFrame(frame, display: true)
             window.acceptsMouseMovedEvents = true
-            window.makeKeyAndOrderFront(nil)
+            window.orderFront(nil)
             window.makeFirstResponder(view)
             windows.append(window)
         }
 
+        // Only the panel under the pointer needs keyboard focus, even before the first mouse move.
+        let pointer = NSEvent.mouseLocation
+        (windows.first { NSMouseInRect(pointer, $0.frame, false) } ?? windows.first)?.makeKey()
         NSCursor.crosshair.set()
+
+        // AppKit can hide the panels without sending a mouse-up or Escape. End that selection
+        // before it can resurface on the next activation or keep stale display coordinates.
+        for name in [NSApplication.didResignActiveNotification, NSApplication.didChangeScreenParametersNotification,
+                     NSWindow.didBecomeKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(interrupted), name: name, object: nil)
+        }
     }
 
-    private func end(_ rect: CGRect?) {
+    @objc private func interrupted(_ notification: Notification) {
+        if notification.object is RegionWindow { return }
+        end(nil, restoreFocus: notification.name == NSApplication.didChangeScreenParametersNotification)
+    }
+
+    func cancel() { end(nil) }
+
+    private func end(_ rect: CGRect?, restoreFocus: Bool = true) {
         guard let done else { return }
         self.done = nil
-        NSCursor.arrow.set()
-        windows.forEach { $0.orderOut(nil) }
+        NotificationCenter.default.removeObserver(self)
+        for window in windows {
+            (window.contentView as? RegionView)?.finish = nil
+            window.orderOut(nil)
+        }
         windows = []
-        if NSApp.isActive { previousApp?.activate(options: []) }
+        NSCursor.arrow.set()
+        if restoreFocus && NSApp.isActive { previousApp?.activate(options: []) }
         previousApp = nil
         done(rect)
     }
