@@ -12,7 +12,7 @@ import Testing
 
     // Opt in because this opens the real selection panels on every display. No image is captured.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["RAYMARCH_TEST_REGION_SELECTOR"] == "1"))
-    func interruptedAndReplacedSelectionsCompleteOnce() {
+    func interruptedAndReplacedSelectionsCompleteOnce() throws {
         let app = NSApplication.shared
         let selector = RegionSelector()
         defer { selector.cancel() }
@@ -29,7 +29,17 @@ import Testing
         #expect(cancelled == [.solid])
         begin(.dashed)
         #expect(cancelled == [.solid])
+        let panel = try #require(app.windows.first { $0.level == .screenSaver && $0.isVisible })
+        let view = try #require(panel.contentView)
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: 24, y: 24), modifierFlags: [],
+                                            timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                            eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown))
         begin(.solid)
+        #expect(panel.isVisible)
+        view.mouseUp(with: try mouse(.leftMouseUp))
         #expect(cancelled == [.solid, .dashed])
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: app)
         selector.cancel()
