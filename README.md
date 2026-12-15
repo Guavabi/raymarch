@@ -63,8 +63,16 @@ To group web links under one command, add a table under `[link_groups]`. The exa
 A Lua plugin is a file in the `commands` folder next to `config.toml`. Raymarch reads
 its TOML header to register a command and runs the Lua code when you select it.
 
-Try [Lua Ports](examples/lua/ports.lua), a read-only version of `macos:ports`.
-From the repository root, run the following commands.
+The [Lua examples](examples/lua/) are ready to copy into your commands folder.
+
+| Plugin | What it does | Output mode |
+| --- | --- | --- |
+| [Lua Ports](examples/lua/ports.lua) | Find the process listening on a TCP port, like `macos:ports`. | `items` |
+| [Lua Activity](examples/lua/activity.lua) | Filter a snapshot of running processes sorted by CPU use, like `macos:procs`. | `show` |
+| [Copy Slug](examples/lua/slug.lua) | Turn “My First Post” into `my-first-post` and copy it. | `copy` |
+
+To try Lua Ports, run these commands from the repository root. Substitute
+`activity.lua` or `slug.lua` to install another example.
 
 ```sh
 brew install lua
