@@ -58,8 +58,8 @@ final class SpotifyExtension: LauncherExtension {
                 allowed.insert(charactersIn: "-._~")
                 if let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed),
                    let url = URL(string: "spotify:search:" + encoded) {
-                    rows.insert(PanelItem(title: "Search Spotify for “\(query)”", symbol: "magnifyingglass",
-                                          restoresFocus: false) { NSWorkspace.shared.open(url) }, at: 0)
+                    rows.append(PanelItem(title: "Search Spotify for “\(query)”", symbol: "magnifyingglass",
+                                          restoresFocus: false) { NSWorkspace.shared.open(url) })
                 }
             }
             return PanelResults(rows)
@@ -74,23 +74,13 @@ final class SpotifyExtension: LauncherExtension {
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                guard let mix = try await SpotifyMix.resolve(query, ai: settings()), let source = mix.playbackScript else {
+                guard let mix = try await SpotifyMix.resolve(query, ai: settings()), let uri = mix.playbackURI else {
                     throw ConfigError("No matching playlist. Try a mood or genre.")
                 }
                 try Task.checkCancellation()
                 selected = mix.name
                 host.refresh(Self.modeName)
-                try await Task.detached(priority: .userInitiated) {
-                    var issue: NSDictionary?
-                    guard let script = NSAppleScript(source: source) else {
-                        throw ConfigError("Could not prepare the Spotify playback command.")
-                    }
-                    script.executeAndReturnError(&issue)
-                    if let issue {
-                        let message = issue[NSAppleScript.errorMessage] as? String
-                        throw ConfigError(message ?? "Check Spotify and macOS Automation permissions.")
-                    }
-                }.value
+                try await SpotifyPlayback.play(uri)
                 guard !Task.isCancelled else { return }
                 dismiss()
             } catch {

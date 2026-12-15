@@ -17,7 +17,7 @@ import Testing
         #expect(try SpotifyMix.select(query: "calm", answer: "<think>2</think>1") == ambient)
         #expect(try SpotifyMix.select(query: "unlisted", answer: "0") == nil)
         #expect(try SpotifyMix.select(query: "unknown", answer: "spotify:playlist:123") == nil)
-        #expect(SpotifyMix(name: "", id: "\" & do shell script").playbackScript == nil)
+        #expect(SpotifyMix(name: "", id: "\" & do shell script").playbackURI == nil)
     }
 
     @Test func playlistCatalog() throws {
@@ -25,7 +25,7 @@ import Testing
         var ids = Set<String>()
         for number in 1...count {
             let mix = try #require(try SpotifyMix.select(query: "", answer: String(number)))
-            #expect(mix.playbackScript != nil)
+            #expect(mix.playbackURI != nil)
             #expect(ids.insert(mix.id).inserted)
         }
     }

@@ -45,10 +45,10 @@ public struct SpotifyMix: Decodable, Equatable, Sendable {
         }
     }
 
-    public var playbackScript: String? {
+    public var playbackURI: String? {
         guard id.utf8.count == 22, id.utf8.allSatisfy({
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
         }) else { return nil }
-        return "tell application \"Spotify\" to play track \"spotify:playlist:\(id)\""
+        return "spotify:playlist:\(id)"
     }
 }

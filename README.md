@@ -51,7 +51,8 @@ when macOS asks.
 With `[extensions.ai]` enabled, Raymarch sends your request to the configured
 chat model only after you press Return. The model picks a mood from a
 [fixed catalog](plugins/spotify/ai_to_spotify.lua) and Raymarch starts the
-corresponding existing playlist. It doesn't create or save playlists.
+corresponding existing playlist in the background. If Spotify is closed,
+Raymarch starts it hidden. It doesn't create or save playlists.
 If the model is off or unreachable, Raymarch tries keyword matching.
 If nothing fits, you can open the request in Spotify search.
 
