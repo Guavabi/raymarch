@@ -23,7 +23,7 @@ final class BrewExtension: LauncherExtension {
     var commands: [Command] {
         [Command(id: "install", keepsOpen: true) { [unowned self] in host.root("brew install ") },
          Command(id: "uninstall", keepsOpen: true) { [unowned self] in host.root("brew uninstall ") },
-         Command(id: "upgrade", customTitle: "upgrade all", keepsOpen: true) { [unowned self] in
+         Command(id: "upgrade", keepsOpen: true) { [unowned self] in
              brew.run(.upgrade, [])
              host.root("")
          }]

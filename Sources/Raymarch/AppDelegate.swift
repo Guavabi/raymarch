@@ -121,7 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         raymarch,
         clipboard, symbols, CalculatorExtension(host: extensionHost), NaturalCalcExtension(host: extensionHost), BrewExtension(host: extensionHost), ScreenshotExtension { [unowned self] in NSColor(config.appearance.accent) },
         dictionary,
-        KeePassXCExtension(host: extensionHost), PasswordsExtension(host: extensionHost), SpotifyExtension(),
+        KeePassXCExtension(host: extensionHost), PasswordsExtension(host: extensionHost),
+        SpotifyExtension(host: extensionHost, settings: { [unowned self] in config.extensions["ai"] },
+                         dismiss: { [unowned self] in panel.dismiss() }),
         pdf, FilesExtension(host: extensionHost) { [unowned self] in pdf.open($0) },
         RexExtension(host: extensionHost), TaildropExtension(host: extensionHost),
         AirDropExtension(host: extensionHost), HerdrExtension(host: extensionHost), TranscribeExtension(host: extensionHost),
@@ -178,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             uses: { [unowned self] in usage.count($0) },
             catalogRows: { [unowned self] keys, limit in catalogRows(keys, limit: limit) },
             clearSecrets: { [unowned self] in
-                guard panel.mode.name.hasPrefix("passwords") else { return }
+                guard let panel, panel.mode.name.hasPrefix("passwords") else { return }
                 panel.clearSensitiveState(replacingWith: appsMode)
             },
             appearance: { [unowned self] in config.appearance })

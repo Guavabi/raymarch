@@ -247,6 +247,7 @@ extension Config {
     "passwords:lock" = "lock"
     "pdf:open" = "doc.richtext"
     "spotify:play_pause" = "playpause"
+    "spotify:ai_to_spotify" = "music.note.list"
     "steam:games" = "gamecontroller"
     "transcribe:record" = "mic"
     "transcribe:record_send" = "return"
@@ -489,7 +490,7 @@ extension Config {
     keepassxc_key_file = ""   # empty = none
     placeholder = "search passwords"
 
-    # Spotify: spotify:play_pause toggles playback. The first use asks for Automation permission.
+    # Spotify: play_pause toggles playback. AI to Spotify accepts “play …” and uses extensions.ai when enabled.
     [extensions.spotify]
     enabled = false
 

@@ -41,7 +41,7 @@ protocol LauncherExtension: AnyObject {
     /// Throwing leaves the extension off and logs why.
     func apply(_ settings: ExtensionSettings) throws
     /// Its commands, with ids that are just the name, e.g. "search"; the launcher adds "<id>:" and shows
-    /// that as the command's name, so any custom title is ignored.
+    /// that as the default name unless the command provides a custom title.
     var commands: [Command] { get }
     /// Rows shown first for a query, e.g. a calculation's answer. Runs on every keystroke (and with an
     /// empty query when the launcher opens), so keep it cheap.
@@ -62,7 +62,7 @@ extension LauncherExtension {
 
     /// Its commands with their ids qualified; the qualified id is also the name shown, e.g. "spotify:play_pause".
     var qualifiedCommands: [Command] {
-        commands.map { var c = $0; c.id = "\(c.scope ?? Self.id):\(c.id)"; c.customTitle = nil; return c }
+        commands.map { var c = $0; c.id = "\(c.scope ?? Self.id):\(c.id)"; return c }
     }
     func apply(_ settings: ExtensionSettings) throws {}
     var commands: [Command] { [] }
