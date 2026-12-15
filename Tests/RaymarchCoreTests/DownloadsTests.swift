@@ -38,6 +38,17 @@ import Testing
         #expect(Config.standard.commandHotkeys["downloads:show_last_media"] == (try KeyCombo(parsing: "alt+shift+f")))
     }
 
+    @Test func downloadAndMediaTypes() {
+        for ext in ["crdownload", "DOWNLOAD", "Part", "partial", "opdownload"] {
+            #expect(Downloads.isPartial("/d/photo.jpg." + ext))
+        }
+        #expect(!Downloads.isPartial("/d/part"))
+        #expect(!Downloads.isPartial("/d/file.part.zip"))
+        #expect(Downloads.isMedia("/d/movie.MOV"))
+        #expect(Downloads.isMedia("/d/image.png"))
+        #expect(!Downloads.isMedia("/d/file.txt"))
+    }
+
     @Test func entriesSkipHiddenAndPartial() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("raymarch-downloads-\(UUID().uuidString)").resolvingSymlinksInPath()
