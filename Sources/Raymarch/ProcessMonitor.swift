@@ -104,7 +104,7 @@ final class ProcessMonitor {
         let symbol = host.symbol(list.command, list.symbol)
         switch list {
         case .procs:
-            let shown = snapshot.processes.filter { $0.matches(typed) }
+            let shown = ProcessLists.filtered(snapshot.processes, query: typed)
             guard !shown.isEmpty else { break }
             let ids = shown.map { "\($0.pid) \($0.identity)" }
             return PanelResults(count: shown.count, selectionIDs: ids) { [unowned self] i in
@@ -117,7 +117,7 @@ final class ProcessMonitor {
                            target: process, listing: listing, query: query)
             }
         case .ports:
-            let shown = snapshot.ports.filter { $0.matches(typed) }
+            let shown = ProcessLists.filtered(snapshot.ports, query: typed)
             guard !shown.isEmpty else { break }
             let processes = Swift.Dictionary(snapshot.processes.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
             let ids = shown.map { "\($0.transport.rawValue) \($0.port) \($0.pid) \(processes[$0.pid]?.identity ?? $0.name)" }
@@ -232,6 +232,7 @@ final class ProcessMonitor {
     }
 
     private nonisolated static func send(_ signal: Signal, to target: ProcessLists.RunningProcess, admin: Bool) -> SignalResult {
+        guard target.pid > 0, !target.identity.isEmpty else { return .gone }
         let pid = String(target.pid)
         do {
             let current = try run("/bin/ps", ["-ww", "-p", pid, "-o", "lstart=,comm="])
