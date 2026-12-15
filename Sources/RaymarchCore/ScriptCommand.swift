@@ -3,6 +3,11 @@ import Foundation
 public struct ScriptCommand: Equatable, Sendable {
     public static let prefix = "script:"
 
+    /// An override uses its original catalog key for hotkeys, usage and aliases.
+    public static func commandID(_ key: String) -> String {
+        LuaPlugin.ids.contains(key) ? key : prefix + key
+    }
+
     public enum Output: String, CaseIterable, Sendable {
         case silent, copy, paste, show, notify, items, search
     }
@@ -87,11 +92,25 @@ public struct ScriptItem: Decodable, Sendable {
     public let detail: String?
     public let url: URL?
 
+    public let symbol: String?
+    public let actions: [Action]?
+
+    public struct Action: Decodable, Sendable {
+        public let title: String
+        public let url: URL?
+        public let copy: String?
+    }
+
     public static func decode(_ text: String) throws -> [ScriptItem] {
         let items = try JSONDecoder().decode([ScriptItem].self, from: Data(text.utf8))
         for item in items {
             guard !item.title.isEmpty else { throw ConfigError("Missing item title") }
-            if let url = item.url {
+            for action in item.actions ?? [] {
+                guard !action.title.isEmpty, (action.url == nil) != (action.copy == nil) else {
+                    throw ConfigError("Expected an action title and one URL or copy value")
+                }
+            }
+            for url in [item.url].compactMap({ $0 }) + (item.actions ?? []).compactMap(\.url) {
                 guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
                       url.host?.isEmpty == false else { throw ConfigError("Invalid web address for \(item.title)") }
             }

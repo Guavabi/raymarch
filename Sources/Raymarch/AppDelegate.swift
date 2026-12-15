@@ -151,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var pdf = PDFExtension(host: extensionHost)
     lazy var processMonitor = ProcessMonitor(host: extensionHost) { [unowned self] in config.macosRefresh }
     lazy var scriptCommands = ScriptCommands(host: extensionHost, current: { [unowned self] id in
-        config.disabledCommands.contains(ScriptCommand.prefix + id) ? nil : (config.scripts[id] ?? luaScripts[id])
+        config.disabledCommands.contains(ScriptCommand.commandID(id)) ? nil : (config.scripts[id] ?? luaScripts[id])
     }, dismiss: { [unowned self] in
         if panel.isVisible { panel.dismiss() }
     }, paste: { [unowned self] in

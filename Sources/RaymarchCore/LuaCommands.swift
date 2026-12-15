@@ -12,15 +12,26 @@ public struct LuaCommands: Sendable {
     }
 
     public init(configURL: URL) {
-        let directory = configURL.deletingLastPathComponent().appendingPathComponent("commands")
-        let files: [URL]
+        let root = configURL.deletingLastPathComponent()
+        let directory = root.appendingPathComponent("commands")
+        let plugins = root.appendingPathComponent("plugins")
+        var files: [(URL, String?)] = []
         do {
-            files = try FileManager.default.contentsOfDirectory(at: directory,
+            let commands = try FileManager.default.contentsOfDirectory(at: directory,
                 includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
-        } catch CocoaError.fileReadNoSuchFile { return }
-        catch { errors.append(error.localizedDescription); return }
+            files = commands.filter { $0.pathExtension == "lua" }.map { ($0, nil) }
+        } catch CocoaError.fileReadNoSuchFile { }
+        catch { errors.append(error.localizedDescription) }
 
-        for file in files.sorted(by: { $0.path < $1.path }) where file.pathExtension == "lua" {
+        // Only replace an existing, enabled command. Never execute a config module
+        // in the embedded VM, including during startup or a background scan.
+        if FileManager.default.fileExists(atPath: plugins.path) {
+            for id in LuaPlugin.ids {
+                let file = plugins.appendingPathComponent(id.replacingOccurrences(of: ":", with: "/") + ".lua")
+                if FileManager.default.fileExists(atPath: file.path) { files.append((file, id)) }
+            }
+        }
+        for (file, overrideID) in files.sorted(by: { $0.0.path < $1.0.path }) {
             do {
                 guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
                 let data = try Data(contentsOf: file)
@@ -34,11 +45,12 @@ public struct LuaCommands: Sendable {
                 }
                 guard fields["run"] == nil else { throw ConfigError("the Lua file supplies run") }
                 let id = file.deletingPathExtension().lastPathComponent
+                if let overrideID, fields["name"] == nil { fields["name"] = .string(overrideID) }
                 fields["run"] = .string(file.path)
                 if fields["output"] == nil { fields["output"] = .string("show") }
                 var script = try ScriptCommand.parse(.table([id: .table(fields)]))[id]!
                 script.lua = Module(file: file, source: data)
-                scripts["lua:" + id] = script
+                scripts[overrideID ?? ("lua:" + id)] = script
             } catch { errors.append("\(file.lastPathComponent): \(error)") }
         }
     }
@@ -56,7 +68,8 @@ public struct LuaCommands: Sendable {
     }
 
     static var interpreter: String? {
-        ["/opt/homebrew/bin/lua", "/usr/local/bin/lua", "/opt/local/bin/lua"]
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/lua").path
+        return ["/opt/homebrew/bin/lua", "/usr/local/bin/lua", "/opt/local/bin/lua", bundled]
             .first(where: FileManager.default.isExecutableFile)
     }
 
@@ -65,6 +78,32 @@ public struct LuaCommands: Sendable {
     local dir = path:match("^(.*)/")
     package.path = dir .. "/?.lua;" .. dir .. "/?/init.lua;" .. package.path
     raymarch = { query = os.getenv("RAYMARCH_QUERY"), directory = dir }
+    -- Quote each argument as one literal shell word, including embedded newlines.
+    local function word(s)
+        assert(type(s) == "string" and not s:find("%z"), "expected a string without NUL")
+        return "'" .. s:gsub("'", "'\\''") .. "'"
+    end
+    function raymarch.exec(argv)
+        assert(type(argv) == "table" and #argv > 0, "expected a command and arguments")
+        local words = {}
+        for i, arg in ipairs(argv) do words[i] = word(arg) end
+        local stream = assert(io.popen(table.concat(words, " "), "r"))
+        local text = stream:read("a")
+        local ok, reason, code = stream:close()
+        if not ok then return nil, reason .. " " .. code, text end
+        return text
+    end
+    function raymarch.open(target)
+        return raymarch.exec({"/usr/bin/open", "--", target})
+    end
+    raymarch.clipboard = {
+        read = function() return raymarch.exec({"/usr/bin/pbpaste"}) end,
+        write = function(text)
+            local stream = assert(io.popen("/usr/bin/pbcopy", "w"))
+            assert(stream:write(text))
+            return stream:close()
+        end
+    }
     local run = assert(load(io.read("*a"), "@" .. path, "t", _ENV))
     if os.getenv("RAYMARCH_CHECK") == "1" then return end
     local result = run(raymarch)
@@ -78,8 +117,19 @@ public struct LuaCommands: Sendable {
         local rows = {}
         for i, item in ipairs(result) do
             local fields = {}
-            for _, key in ipairs({"title", "label", "detail", "url"}) do
+            for _, key in ipairs({"title", "label", "detail", "url", "symbol"}) do
                 if item[key] then fields[#fields+1] = quote(key) .. ":" .. quote(item[key]) end
+            end
+            if item.actions then
+                local actions = {}
+                for j, action in ipairs(item.actions) do
+                    local parts = {}
+                    for _, key in ipairs({"title", "url", "copy"}) do
+                        if action[key] then parts[#parts+1] = quote(key) .. ":" .. quote(action[key]) end
+                    end
+                    actions[j] = "{" .. table.concat(parts, ",") .. "}"
+                end
+                fields[#fields+1] = '"actions":[' .. table.concat(actions, ",") .. "]"
             end
             rows[i] = "{" .. table.concat(fields, ",") .. "}"
         end

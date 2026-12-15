@@ -63,7 +63,7 @@ extension AppDelegate {
             let keys = hits.map { switch $0 { case .app(let a): "app:" + a.path; case .command(let c): "command:" + c.id } }
             var descriptions: [String: String] = [:]
             for (id, script) in Array(config.scripts) + Array(luaScripts) {
-                descriptions[ScriptCommand.prefix + id] = script.semanticDescription
+                descriptions[ScriptCommand.commandID(id)] = script.semanticDescription
             }
             let indexByKey = Swift.Dictionary(keys.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
             var seen = Set<Int>()

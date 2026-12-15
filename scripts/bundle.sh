@@ -14,15 +14,18 @@ OUT=${1:-.build}
 APP="$OUT/Raymarch.app"
 BUNDLE_ID=${BUNDLE_ID:-dev.raymarch.Raymarch}
 
-# The password manager is a submodule; fetch it if this checkout has none.
-[ -f Vault/Package.swift ] || git submodule update --init
+[ -f Vault/Package.swift ] && [ -f Vendor/Lua/onelua.c ] || git submodule update --init
 swift build -c release --product raymarch
 BIN="$(swift build -c release --show-bin-path)/raymarch"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/raymarch"
-cp assets/Unicode-LICENSE.txt "$APP/Contents/Resources/"
+cp assets/Unicode-LICENSE.txt assets/Lua-LICENSE.txt "$APP/Contents/Resources/"
+cp -R plugins "$APP/Contents/Resources/"
+# Standalone Lua for user commands on Macs without a package manager.
+mkdir -p "$APP/Contents/Helpers"
+xcrun clang -O2 -mmacosx-version-min=13.0 -DLUA_USE_POSIX Vendor/Lua/onelua.c -o "$APP/Contents/Helpers/lua"
 
 # Draw the icon described by [icon] in the user's config.
 ICONSET=$(mktemp -d)/AppIcon.iconset
@@ -96,9 +99,13 @@ EOF
 
 IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk 'NR==1 && $2 ~ /^[0-9A-F]+$/ {print $2}')}
 case "${IDENTITY:-self}" in
-  self) self_signed; codesign --force --options runtime --sign "$SELF_NAME" --keychain "$KEYCHAIN" "$APP" ;;
+  self) self_signed; IDENTITY="$SELF_NAME"
+        set -- --keychain "$KEYCHAIN" ;;
   -)    echo "bundle: signing ad hoc (permissions reset on every install)" >&2
-        codesign --force --options runtime --sign - "$APP" ;;
-  *)    codesign --force --options runtime --sign "$IDENTITY" "$APP" ;;
+        set -- ;;
+  *)    set -- ;;
 esac
+for target in "$APP/Contents/Helpers/lua" "$APP"; do
+  codesign --force --options runtime --sign "$IDENTITY" "$@" "$target"
+done
 echo "$APP"

@@ -38,14 +38,14 @@ extension AppDelegate {
             Command(id: "color_history", customTitle: "Color History") { [unowned self] in
                 toggle(colorMode, named: "colors")
             },
-            Command(id: "macos:sleep") { Power.sleep() },
-            Command(id: "macos:restart") { Power.restart() },
-            Command(id: "macos:shut_down") { Power.shutDown() },
-            Command(id: "macos:empty_trash") { Trash.empty() },
+            LuaAction.command("macos:sleep"),
+            LuaAction.command("macos:restart"),
+            LuaAction.command("macos:shut_down"),
+            LuaAction.command("macos:empty_trash"),
             Command(id: "macos:caffeinate", keepsOpen: true,
-                    stateSymbol: { Caffeinate.isOn ? "cup.and.heat.waves.fill" : nil },
-                    stateTitle: { Caffeinate.isOn ? "macos:decaffeinate" : nil }) { [unowned self] in
-                Caffeinate.toggle()
+                    stateSymbol: { Caffeinate.isOn ? Caffeinate.active?.symbol : nil },
+                    stateTitle: { Caffeinate.isOn ? Caffeinate.active?.title : nil }) { [unowned self] in
+                LuaAction.run("macos:caffeinate")
                 if panel.isVisible { panel.updateResults() }
             },
             Command(id: "raymarch:dredge", keepsOpen: true, defaultSymbol: "tray.and.arrow.up") { [unowned self] in
@@ -58,13 +58,17 @@ extension AppDelegate {
                 processMonitor.open(.ports)
             },
         ]
-        let scripts = (Array(config.scripts) + Array(luaScripts)).sorted { $0.key < $1.key }.map { scriptCommands.command($0.key, $0.value) }
+        let builtins = (list + activeExtensions.flatMap { $0.qualifiedCommands }).map { command in
+            guard let script = luaScripts[command.id] else { return command }
+            return scriptCommands.command(command.id, script)
+        }
+        let scripts = (Array(config.scripts) + luaScripts.filter { $0.key.hasPrefix("lua:") }).sorted { $0.key < $1.key }.map { scriptCommands.command($0.key, $0.value) }
         let groups = config.linkGroups.sorted { $0.key < $1.key }.map { id, group in
             Command(id: LinkGroup.commandID(id), keepsOpen: true, defaultSymbol: "link") { [unowned self] in
                 showLinkGroup(id, group)
             }
         }
-        return (list + activeExtensions.flatMap { $0.qualifiedCommands } + scripts + groups).filter { !config.disabledCommands.contains($0.id) }
+        return (builtins + scripts + groups).filter { !config.disabledCommands.contains($0.id) }
     }
 
     /// Lists a link group's links; typing filters them by title or address, Enter opens one.

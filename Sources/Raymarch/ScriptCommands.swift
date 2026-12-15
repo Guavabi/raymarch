@@ -24,7 +24,7 @@ final class ScriptCommands {
     }
 
     func command(_ id: String, _ script: ScriptCommand) -> Command {
-        var command = Command(id: ScriptCommand.prefix + id, customTitle: script.name,
+        var command = Command(id: ScriptCommand.commandID(id), customTitle: script.name,
                               keepsOpen: script.argument != nil || script.confirm || script.output == .show || script.isList,
                               defaultSymbol: script.symbol ?? "terminal") { [unowned self] in
             if script.argument != nil && !script.isList { ask(id, script) }
@@ -37,7 +37,7 @@ final class ScriptCommands {
     }
 
     private func symbol(_ id: String, _ script: ScriptCommand) -> String {
-        host.symbol(ScriptCommand.prefix + id, script.symbol ?? "terminal")
+        host.symbol(ScriptCommand.commandID(id), script.symbol ?? "terminal")
     }
 
     private func ask(_ id: String, _ script: ScriptCommand, query: String = "") {
@@ -137,13 +137,23 @@ final class ScriptCommands {
             }
             return PanelResults(count: rows.count) { i in
                 let row = rows[i]
-                let label = row.label ?? row.url.map { SavedLinks.name($0.absoluteString) } ?? "Copy"
-                return PanelItem(title: row.title, symbol: icon, kind: ItemKind(label: label, standalone: true),
-                                 restoresFocus: row.url == nil, detail: {
+                let actions = row.actions ?? []
+                let primary = actions.first
+                let url = primary?.url ?? (primary == nil ? row.url : nil)
+                let launch = primary?.title ?? (url == nil ? "Copy" : "Open")
+                let label = row.label ?? url.map { SavedLinks.name($0.absoluteString) } ?? launch
+                let extra = actions.dropFirst().map { action in
+                    PanelAction(title: action.title, shortcut: nil) {
+                        if let url = action.url { NSWorkspace.shared.open(url) }
+                        else if let text = action.copy { Self.copy(text) }
+                    }
+                }
+                return PanelItem(title: row.title, symbol: row.symbol ?? icon, kind: ItemKind(label: label, standalone: true),
+                                 restoresFocus: url == nil, detail: {
                     PanelDetail(id: row.title + (row.detail ?? ""), preview: .text(row.detail ?? row.title), wrapsWords: true)
-                }, launchTitle: row.url == nil ? "Copy" : "Open") {
-                    if let url = row.url { NSWorkspace.shared.open(url) }
-                    else { Self.copy(row.title) }
+                }, launchTitle: launch, extraActions: extra) {
+                    if let url { NSWorkspace.shared.open(url) }
+                    else { Self.copy(primary?.copy ?? row.title) }
                 }
             }
         }, onClose: host.backToRoot, showsDetail: live, staysOpen: live, onLeave: {
