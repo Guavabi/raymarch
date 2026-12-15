@@ -18,7 +18,15 @@ for line in sockets:lines() do
         -- IPv4 and IPv6 can produce identical wildcard addresses.
         local title = string.format("%s  %s (PID %s)", value, command, pid)
         if not seen[title] then
-            rows[#rows + 1] = {title = title}
+            rows[#rows + 1] = {
+                title = title,
+                symbol = "network",
+                actions = {
+                    {title = "Copy Row", copy = title},
+                    {title = "Copy PID", copy = pid},
+                    {title = "Copy Address", copy = value}
+                }
+            }
             seen[title] = true
         end
     end

@@ -14,7 +14,7 @@ local function game(input)
     end
     local id, name = first("appid"), first("name")
     -- Steamworks Common Redistributables is installed alongside games.
-    if not id or not id:match("^%d+$") or id == "228980" or not name or name == "" then return {} end
+    if not id or not id:match("^%d+$") or id == "228980" or not name or name == "" then return nil end
     return {appID = id, name = name, folder = input.library .. "/steamapps/common/" .. (first("installdir") or name)}
 end
 

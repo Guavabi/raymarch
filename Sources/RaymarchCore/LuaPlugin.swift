@@ -124,9 +124,13 @@ public enum LuaPlugin {
                 while lua_next(vm, -2) != 0 {
                     if lua_type(vm, -2) == LUA_TSTRING {
                         object[try string(-2)] = try read(depth: depth + 1)
-                    } else if lua_isinteger(vm, -2) != 0, (1...max(1, count)).contains(Int(lua_tointegerx(vm, -2, nil))) {
+                    } else {
                         // Read indexed fields in sequence below. lua_next does not promise key order.
-                    } else { throw ConfigError("Invalid Lua result key") }
+                        let index = lua_tointegerx(vm, -2, nil)
+                        guard lua_isinteger(vm, -2) != 0, index > 0, index <= count else {
+                            throw ConfigError("Invalid Lua result key")
+                        }
+                    }
                     lua_settop(vm, -2)
                 }
                 if !object.isEmpty {

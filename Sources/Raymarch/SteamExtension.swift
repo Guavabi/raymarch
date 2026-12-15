@@ -66,8 +66,7 @@ final class SteamExtension: LauncherExtension {
     private func item(_ g: Steam.Game) -> PanelItem {
         PanelItem(title: g.name, iconPath: icons[g.appID] ?? Self.steamApp, symbol: "gamecontroller",
                   kind: ItemKind(label: "Steam Game"), restoresFocus: false) {
-            let url = g.launchURL
-            if url.scheme == "steam" { NSWorkspace.shared.open(url) }
+            if let url = g.launchURL { NSWorkspace.shared.open(url) }
         }
     }
 

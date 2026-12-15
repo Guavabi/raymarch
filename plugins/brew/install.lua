@@ -1,10 +1,10 @@
 -- Build install arguments and interpret the searches and progress shared by all brew jobs.
 local function command(words)
-    if #words < 2 or words[1]:lower() ~= "brew" then return {} end
+    if #words < 2 or words[1]:lower() ~= "brew" then return nil end
     local action = words[2]:lower()
     if action == "rm" or action == "remove" then action = "uninstall" end
     if action ~= "upgrade" and (#words < 3 or (action ~= "install" and action ~= "uninstall")) then
-        return {}
+        return nil
     end
     local args = {}
     for i = 3, #words do args[#args+1] = words[i] end

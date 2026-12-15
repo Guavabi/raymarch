@@ -35,7 +35,7 @@ import Testing
 
         let games = Steam.games(root: root.path + "/Steam")
         #expect(games.map(\.name) == ["Portal 2", "Team Fortress 2"])
-        #expect(games[0].launchURL.absoluteString == "steam://rungameid/620")
+        #expect(games[0].launchURL?.absoluteString == "steam://rungameid/620")
         #expect(Steam.app(in: games[0].folder) == other + "/steamapps/common/Portal 2/Portal 2.app")
         #expect(Steam.search(games, "tf").first?.name == "Team Fortress 2")
         #expect(Steam.games(root: root.path + "/none").isEmpty)

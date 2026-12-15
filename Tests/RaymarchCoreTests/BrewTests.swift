@@ -1,7 +1,7 @@
 import Testing
 @testable import RaymarchCore
 
-@Suite struct BrewTests {
+@Suite struct BrewPluginTests {
     @Test func jobArgumentsAndCompletion() {
         #expect(Brew.arguments(.install, ["--cask", "firefox"]) == ["install", "--cask", "firefox"])
         #expect(Brew.arguments(.uninstall, []) == nil)

@@ -23,7 +23,8 @@ public enum Brew {
             let args: [String]
         }
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let result = try? LuaPlugin.call("brew:install", "command", words, as: Command.self) else { return nil }
+        guard words.count >= 2, words[0].lowercased() == "brew" else { return nil }
+        guard let result = try? LuaPlugin.call("brew:install", "command", words, as: Command?.self) else { return nil }
         return (result.action, result.args)
     }
 

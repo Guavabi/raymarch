@@ -40,7 +40,7 @@ public enum RexAgents {
 
     public static func appClient(_ data: Data) -> String? {
         struct Client: Decodable { let id: String }
-        return (try? LuaPlugin.call("rex:agents", "client", object(data), as: Client.self))?.id
+        return (try? LuaPlugin.call("rex:agents", "client", object(data), as: Client?.self))?.id
     }
 
     /// The agent in a terminal, from its program_status and process replies: one that reports its
@@ -52,7 +52,7 @@ public enum RexAgents {
         }
         let process = object(process)
         let input: [String: Any] = ["status": object(status), "process": process, "known": Array(known)]
-        guard let report = try? LuaPlugin.call("rex:agents", "agent", input, as: Report.self) else { return nil }
+        guard let report = try? LuaPlugin.call("rex:agents", "agent", input, as: Report?.self) else { return nil }
         var name = AgentTitle.clean(object(title)["title"] as? String, app: report.app)
         if name == nil, report.app.lowercased().contains("claude"),
            let pid = (process["foreground"] as? [String: Any])?["pid"] as? NSNumber {
@@ -64,7 +64,7 @@ public enum RexAgents {
     /// The terminal `rex new --json` made, from its reply; nil when the reply names none.
     public static func terminal(new: Data, label: String) -> Terminal? {
         let input: [String: Any] = ["reply": object(new), "label": label]
-        return try? LuaPlugin.call("rex:agents", "created", input, as: Terminal.self)
+        return try? LuaPlugin.call("rex:agents", "created", input, as: Terminal?.self)
     }
 
     /// An agent just asked for, as it reads until Rex reports it: at work on `task` in `cwd`. Before Rex

@@ -13,10 +13,10 @@ public enum Steam {
             self.folder = folder
         }
         /// Starts the game through Steam.
-        public var launchURL: URL {
+        public var launchURL: URL? {
             guard let raw = try? LuaPlugin.call("steam:games", "launch", appID, as: String.self),
                   let url = URL(string: raw), url.scheme == "steam", url.host == "rungameid",
-                  url.path == "/" + appID else { return URL(fileURLWithPath: "/dev/null") }
+                  url.path == "/" + appID else { return nil }
             return url
         }
     }
@@ -34,7 +34,7 @@ public enum Steam {
 
     /// A game from the text of an appmanifest_<id>.acf; nil when it has no id or name.
     public static func game(manifest text: String, library: String) -> Game? {
-        try? LuaPlugin.call("steam:games", "game", ["raw": text, "library": library], as: Game.self)
+        try? LuaPlugin.call("steam:games", "game", ["raw": text, "library": library], as: Game?.self)
     }
 
     /// Every game installed in the libraries, by name.

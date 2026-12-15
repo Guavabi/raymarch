@@ -60,8 +60,10 @@ To group web links under one command, add a table under `[link_groups]`. The exa
 
 ### Lua plugins
 
-A Lua plugin is a file in the `commands` folder next to `config.toml`. Raymarch reads
-its TOML header to register a command and runs the Lua code when you select it.
+Raymarch ships with Lua and [22 built-in modules](plugins/). To add your own
+command, save a Lua file in the `commands` folder next to `config.toml`.
+Raymarch reads the TOML header to register it and starts a separate Lua
+process when you select it.
 
 The [Lua examples](examples/lua/) are ready to copy into your commands folder.
 
@@ -75,7 +77,6 @@ To try Lua Ports, run these commands from the repository root. Substitute
 `activity.lua` or `slug.lua` to install another example.
 
 ```sh
-brew install lua
 dir="${XDG_CONFIG_HOME:-$HOME/.config}/raymarch/commands"
 mkdir -p "$dir"
 cp -i examples/lua/ports.lua "$dir/"
@@ -83,8 +84,25 @@ cp -i examples/lua/ports.lua "$dir/"
 
 Open **Lua Ports** and type a port number, process name or PID. The plugin runs
 `lsof` once and returns a row for each listening TCP address and process.
-Raymarch filters the rows locally. Press Return to copy a row or reopen the
-command to refresh the list. The built-in command stays available.
+Raymarch filters the rows locally. Press Return to copy a row or ⌘K to copy
+just the PID or address. Reopen the command to refresh the list.
+
+#### Override a built-in
+
+To replace `macos:ports` while keeping its aliases, usage history and shortcuts,
+put a standalone command at `plugins/macos/ports.lua` next to your config.
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/raymarch/plugins/macos"
+mkdir -p "$dir"
+cp -i examples/lua/ports.lua "$dir/ports.lua"
+```
+
+This example replaces the live process panel with a read-only snapshot.
+Remove the override to restore the original. Only IDs in the [bundled
+directory](plugins/) support overrides. Extension toggles and disabled commands
+still apply. An override changes the command itself. Other extension features,
+such as Steam results in root search, remain active.
 
 #### Write a command
 
@@ -118,7 +136,9 @@ Delete the file to remove the command. With `live_reload` on, saves take effect 
 - Return text, a number or a list of lines. Printed output also counts. The default
   `show` opens a filterable list. Other modes are `copy`, `paste`, `notify` and `silent`.
 - Discovery runs in the background. Only invoking a command starts a fresh Lua process.
-  Raymarch looks in `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`.
+  To support installed Lua modules, Raymarch checks `/opt/homebrew/bin`,
+  `/usr/local/bin` and `/opt/local/bin` before using the bundled interpreter.
+  For an unbundled development build, install Lua with `brew install lua`.
   Run `raymarch --check` to validate headers and compile command files without executing them.
 
 For a filterable list of links, use **items**. The script runs once when opened.
@@ -142,6 +162,26 @@ sets the search placeholder. Return a list of records with a required title and
 optional label, detail text, and HTTP or HTTPS URL. Enter opens the URL or copies
 the title. The detail pane appears in search mode. Helpers can write the same
 records as one JSON array to stdout. Keep diagnostic messages on stderr.
+
+#### Helpers and actions
+
+- `raymarch.exec({"/usr/bin/printf", "%s", raymarch.query})` returns stdout.
+  Pass each argument separately. On failure it returns `nil`, an error and stdout.
+- `raymarch.open(target)` opens a file or URL with the default macOS application.
+- `raymarch.clipboard.read()` and `raymarch.clipboard.write(text)` access plain text.
+- In `items` or `search`, give each row an optional SF Symbol and a list of actions.
+  Return runs the first action. The others appear in ⌘K. Each action takes
+  either text to copy or an HTTP or HTTPS URL to open.
+
+```lua
+return {{
+    title = "Raymarch", symbol = "link",
+    actions = {
+        {title = "Open Repository", url = "https://github.com/SylvanFranklin/raymarch"},
+        {title = "Copy Install Command", copy = "brew install --cask raymarch"}
+    }
+}}
+```
 
 Only install trusted scripts. They run with your account's access. Keep untrusted
 input out of shell commands such as `os.execute`.

@@ -96,31 +96,8 @@ public enum DictionaryText {
     /// Offer the leading group of each sense first, before the more distant or regional variants.
     /// Keep phrases intact and preserve the thesaurus order within each group.
     public static func synonymChoices(_ senses: [Sense], excluding word: String) -> [Sense] {
-        var seen = Set([word.lowercased()])
-        var choices: [Sense] = []
-        let groups = senses.map { $0.text.split(separator: ";") }
-        for index in 0..<(groups.map(\.count).max() ?? 0) {
-            for (sense, lists) in zip(senses, groups) where index < lists.count {
-                var group = clean(String(lists[index]))
-                while let label = usageLabels.first(where: { group.hasPrefix($0 + " ") || group.hasPrefix($0 + ", ") }) {
-                    group = String(group.dropFirst(label.count)).trimmingCharacters(in: separators)
-                }
-                for item in group.split(separator: ",") {
-                    let term = clean(String(item))
-                    guard !term.isEmpty, seen.insert(term.lowercased()).inserted else { continue }
-                    choices.append(Sense(partOfSpeech: sense.partOfSpeech, text: term))
-                }
-            }
-        }
-        return choices
+        SynonymSearch.choices(senses, excluding: word)
     }
-
-    private static let separators = CharacterSet(charactersIn: ", ")
-    private static let usageLabels = ["British English", "North American English", "US English", "Canadian English",
-                                      "Australian and New Zealand English", "Australian English", "New Zealand English",
-                                      "Scottish English", "Irish English", "South African English", "Indian English",
-                                      "informal", "formal", "literary", "archaic", "dated", "rare", "humorous",
-                                      "derogatory", "vulgar slang", "slang", "dialect", "technical"]
 
     /// The ORIGIN section, if any.
     public static func origin(_ text: String) -> String? {

@@ -38,7 +38,7 @@ end
 
 local function created(input)
     local window = object(object(input.reply.initial_windows)[1])
-    return terminal(input.reply.session_id, input.label, window, object(window.block_ids)[1]) or {}
+    return terminal(input.reply.session_id, input.label, window, object(window.block_ids)[1])
 end
 
 local function agent(input)
@@ -64,15 +64,15 @@ local function agent(input)
             if fg.name:lower() == known then return {state = "running", app = fg.name, cwd = str(fg.cwd)} end
         end
     end
-    return {}
+    return nil
 end
 
 local function client(reply)
     for _, c in ipairs(object(reply.clients)) do
         local info = object(object(c).info)
-        if info.kind == "app" and info.platform == "macos" then return {id = str(c.client_id)} end
+        if info.kind == "app" and info.platform == "macos" and str(c.client_id) then return {id = str(c.client_id)} end
     end
-    return {}
+    return nil
 end
 
 local function rank(state)
