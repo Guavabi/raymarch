@@ -4,6 +4,8 @@ import Testing
 
 @Suite struct SpotifyMixTests {
     @Test func rootPlayShortcut() {
+        #expect(SpotifyMix.command == "spotify:ai")
+        #expect(LuaPlugin.ids.contains(SpotifyMix.command))
         #expect(SpotifyMix.playQuery("Play   ambient music ") == "ambient music")
         #expect(SpotifyMix.playQuery("play ") == nil)
         #expect(SpotifyMix.playQuery("playlist") == nil)

@@ -22,7 +22,7 @@ Press `⌥Space` to open the launcher. Type an app or command name and press `Re
 | Symbols | `symbols:emoji`, `symbols:unicode` | Find a character by name or code point. Press `Return` to paste or `⌘C` to copy. |
 | Clipboard | `clipboard:history`, `clipboard:typewrite` | Paste an earlier copy or type the clipboard as keystrokes. |
 | macOS | `macos:procs`, `macos:ports` | Find a process by CPU use or see which process owns a port. |
-| Spotify | `spotify:ai_to_spotify`, `spotify:play_pause` | Describe a mood to start a playlist, or toggle playback. |
+| Spotify | `spotify:ai`, `spotify:play_pause` | Describe a mood to start a playlist, or toggle playback. |
 | Devices | `bluetooth:devices`, `wifi:join` | Connect a paired device or join a network. |
 | Vault | `passwords:search`, `passwords:username`, `passwords:add` | Paste a password or username, or create a login. |
 | Vault management | `passwords:import`, `passwords:audit`, `passwords:sync`, `passwords:lock` | Import logins, review weak or reused passwords, sync across your tailnet, or lock this device. |
@@ -40,17 +40,17 @@ Press `⌥Space` to open the launcher. Type an app or command name and press `Re
 
 **Transcription install.** Run `brew install sylvanfranklin/raymarch/raymarch-transcribe`. The first model download is about 820 MB.
 
-### AI to Spotify
+### spotify:ai
 
 Enable `[extensions.spotify]` and sign into the Spotify desktop app. Type
-**play ambient music** in Raymarch and press Return. Or open **AI to Spotify**
+**play ambient music** in Raymarch and press Return. Or open **spotify:ai**
 and describe what you want to hear, such as “something quiet for a rainy
 afternoon” or “fast electronic music for running”. Allow Automation access
 when macOS asks.
 
 With `[extensions.ai]` enabled, Raymarch sends your request to the configured
 chat model only after you press Return. The model picks a mood from a
-[fixed catalog](plugins/spotify/ai_to_spotify.lua) and Raymarch starts the
+[fixed catalog](plugins/spotify/ai.lua) and Raymarch starts the
 corresponding existing playlist in the background. If Spotify is closed,
 Raymarch starts it hidden. It doesn't create or save playlists.
 If the model is off or unreachable, Raymarch tries keyword matching.

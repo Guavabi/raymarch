@@ -1,7 +1,7 @@
 import Foundation
 
 public struct SpotifyMix: Decodable, Equatable, Sendable {
-    public static let command = "spotify:ai_to_spotify"
+    public static let command = "spotify:ai"
     public let name: String
     public let id: String
 

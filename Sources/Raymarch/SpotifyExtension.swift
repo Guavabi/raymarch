@@ -21,7 +21,7 @@ final class SpotifyExtension: LauncherExtension {
 
     var commands: [Command] {
         [LuaAction.command("play_pause", plugin: Self.qualified("play_pause")),
-         Command(id: "ai_to_spotify", customTitle: "AI to Spotify", keepsOpen: true,
+         Command(id: "ai", keepsOpen: true,
                  withText: { [unowned self] text in
                      let query = SpotifyMix.playQuery(text) ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
                      host.show(mode, query)
