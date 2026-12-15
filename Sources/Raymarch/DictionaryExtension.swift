@@ -127,7 +127,7 @@ final class DictionaryExtension: LauncherExtension {
             let word = q.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !word.isEmpty else { return .empty }
             let entry = dictionary.entry(word, definitions: definitions, thesaurus: thesaurus)
-            let matches = DictionaryText.synonymChoices(entry.synonyms, excluding: word)
+            let matches = SynonymSearch.choices(entry.synonyms, excluding: word)
             guard !matches.isEmpty else {
                 return PanelResults([PanelItem(title: "No synonyms found for “\(word)”", keepsOpen: true) {}])
             }
