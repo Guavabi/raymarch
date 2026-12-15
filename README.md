@@ -58,14 +58,35 @@ To group web links under one command, add a table under `[link_groups]`. The exa
 "Build status" = "https://ci.example.com"
 ```
 
-### Optional Lua commands
+### Lua plugins
 
-Install Lua with `brew install lua`. Save this file as `~/.config/raymarch/commands/slug.lua`
+A Lua plugin is a file in the `commands` folder next to `config.toml`. Raymarch reads
+its TOML header to register a command and runs the Lua code when you select it.
+
+Try [Lua Ports](examples/lua/ports.lua), a read-only version of `macos:ports`.
+From the repository root, run the following commands.
+
+```sh
+brew install lua
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/raymarch/commands"
+mkdir -p "$dir"
+cp -i examples/lua/ports.lua "$dir/"
+```
+
+Open **Lua Ports** and type a port number, process name or PID. The plugin runs
+`lsof` once and returns a row for each listening TCP address and process.
+Raymarch filters the rows locally. Press Return to copy a row or reopen the
+command to refresh the list. The built-in command stays available.
+
+#### Write a command
+
+Save this file as `~/.config/raymarch/commands/slug.lua`
 (or use `$XDG_CONFIG_HOME/raymarch/commands/`). Search for **Copy Slug** and enter some text.
 
 ```lua
 --[[raymarch
 name = "Copy Slug"
+description = "Turn a title into a lowercase URL slug and copy it to the clipboard."
 argument = "Text"
 output = "copy"
 symbol = "link"
@@ -77,7 +98,11 @@ Each top-level `.lua` file adds one command. Use letters, digits, hyphens and un
 in the filename. Its ID is `script:lua:slug` for aliases, hotkeys, symbols and disabling.
 Delete the file to remove the command. With `live_reload` on, saves take effect automatically.
 
-- The optional TOML header starts on the first line. It accepts `name`, `symbol`, `argument`
+- Add a short `description` using words you would search for. With semantic search
+  enabled, Raymarch sends the command name and description to your configured
+  embeddings server. Editing the description updates the index on the next search.
+  The same optional field works in `[scripts.<id>]` for shell commands.
+- The optional TOML header starts on the first line. It accepts `name`, `description`, `symbol`, `argument`
   (prompt label), `confirm`, `timeout` (seconds, default 30), `cwd` and `output`.
 - `raymarch.query` holds the input verbatim or an empty string. `raymarch.directory` is
   the commands folder. For shared code, put a module in `commands/lib/text.lua` and

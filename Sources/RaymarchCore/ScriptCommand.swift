@@ -8,6 +8,11 @@ public struct ScriptCommand: Equatable, Sendable {
     }
 
     public let name: String
+    public var description: String? = nil
+    public var semanticDescription: String {
+        if let description { return "\(name): \(description)" }
+        return CommandDescriptions.script(name: name)
+    }
     public let run: String
     public let symbol: String?
     public let argument: String?
@@ -34,7 +39,7 @@ public struct ScriptCommand: Equatable, Sendable {
             }
             guard let table = scripts[id]?.table else { throw ConfigError("'\(path)' must be a table") }
 
-            let keys: Set<String> = ["name", "run", "symbol", "argument", "output", "cwd", "timeout", "confirm"]
+            let keys: Set<String> = ["name", "description", "run", "symbol", "argument", "output", "cwd", "timeout", "confirm"]
             if let unknown = table.keys.sorted().first(where: { !keys.contains($0) }) {
                 throw ConfigError("unknown script setting '\(path).\(unknown)'")
             }
@@ -66,7 +71,8 @@ public struct ScriptCommand: Equatable, Sendable {
                 throw ConfigError("'\(path).timeout' must be a finite number greater than zero")
             }
 
-            commands[id] = try ScriptCommand(name: string("name") ?? id, run: run, symbol: string("symbol"),
+            commands[id] = try ScriptCommand(name: string("name") ?? id, description: string("description"),
+                                             run: run, symbol: string("symbol"),
                                              argument: string("argument"), output: output, cwd: string("cwd"),
                                              timeout: timeout, confirm: read("confirm", as: \.bool, expected: "a boolean") ?? false)
         }

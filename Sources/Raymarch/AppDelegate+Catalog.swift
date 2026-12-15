@@ -17,6 +17,7 @@ extension AppDelegate {
         let indexByKey: [String: Int]
         /// The name shown for each hit, which the index searches.
         let names: [String]
+        let descriptions: [String: String]
         let index: SearchIndex
         /// [aliases] of each hit, and the hit each lowercased alias belongs to.
         let aliases: [[String]]
@@ -60,12 +61,16 @@ extension AppDelegate {
                 return ItemAliases.searchName(name + " " + command.id, aliases)
             }
             let keys = hits.map { switch $0 { case .app(let a): "app:" + a.path; case .command(let c): "command:" + c.id } }
+            var descriptions: [String: String] = [:]
+            for (id, script) in Array(config.scripts) + Array(luaScripts) {
+                descriptions[ScriptCommand.prefix + id] = script.semanticDescription
+            }
             let indexByKey = Swift.Dictionary(keys.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
             var seen = Set<Int>()
             let fallbacks = config.search.fallbacks.compactMap { indexByKey["command:" + $0] }
                 .filter { seen.insert($0).inserted }
             return Catalog(hits: hits, keys: keys, indexByKey: indexByKey,
-                           names: names, index: SearchIndex(names: searchNames), aliases: aliases, aliasIndex: aliasIndex,
+                           names: names, descriptions: descriptions, index: SearchIndex(names: searchNames), aliases: aliases, aliasIndex: aliasIndex,
                            fallbacks: fallbacks)
         }()
         if now.timeIntervalSince(c.rankedAt) > 60 || now < c.rankedAt {

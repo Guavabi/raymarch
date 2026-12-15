@@ -18,6 +18,7 @@ import Testing
         try """
         --[[raymarch
         name = "Demo"
+        description = "List listening TCP ports"
         argument = "Text"
         confirm = true
         timeout = 2
@@ -32,6 +33,7 @@ import Testing
         #expect(loaded.scripts.count == 1)
         let script = try #require(loaded.scripts["lua:demo"])
         #expect(script.name == "Demo")
+        #expect(script.semanticDescription == "Demo: List listening TCP ports")
         #expect(script.confirm && script.timeout == 2 && script.output == .copy)
         #expect(script.argument == "Text")
         try FileManager.default.removeItem(at: file)
@@ -55,6 +57,7 @@ import Testing
         let loaded = LuaCommands(configURL: config)
         try loaded.validate()
         let script = try #require(loaded.scripts["lua:test"])
+        #expect(script.semanticDescription == CommandDescriptions.script(name: "test"))
         try "invalid !".write(to: file, atomically: true, encoding: .utf8)
         let changed = LuaCommands(configURL: config)
         #expect(changed.scripts != loaded.scripts)

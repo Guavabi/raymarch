@@ -174,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbol: { [unowned self] id, fallback in config.commandSymbols[id] ?? fallback },
             iconPoints: { [unowned self] in LauncherPanel.iconPoints(config) },
             warming: { [unowned self] in warming },
-            catalog: { [unowned self] in let c = catalog(at: Date()); return (c.keys, c.names) },
+            catalog: { [unowned self] in let c = catalog(at: Date()); return (c.keys, c.names, c.descriptions) },
             uses: { [unowned self] in usage.count($0) },
             catalogRows: { [unowned self] keys, limit in catalogRows(keys, limit: limit) },
             clearSecrets: { [unowned self] in

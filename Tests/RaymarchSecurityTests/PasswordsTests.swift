@@ -13,7 +13,7 @@ private final class PasswordHarness {
         show: { [unowned self] mode, _ in self.mode = mode },
         root: { [unowned self] _ in self.mode = nil },
         setQuery: { _ in }, refresh: { _ in }, paste: {}, symbol: { _, fallback in fallback },
-        iconPoints: { 24 }, warming: { false }, catalog: { ([], []) }, uses: { _ in 0 },
+        iconPoints: { 24 }, warming: { false }, catalog: { ([], [], [:]) }, uses: { _ in 0 },
         catalogRows: { _, _ in [] }, clearSecrets: { [unowned self] in self.mode = nil },
         appearance: { Config.standard.appearance })
     lazy var passwords = PasswordsExtension(host: host)
