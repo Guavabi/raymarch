@@ -67,7 +67,8 @@ final class TaildropExtension: LauncherExtension {
         targets = .loading
         host.present(sendMode, "")
         Task {
-            let out = await run(["file", "cp", "--targets"])
+            let args = try? LuaPlugin.call("taildrop:send", "listing", "", as: [String].self)
+            let out = await run(args ?? [])
             if out.code == 0 { targets = .loaded(Taildrop.targets(fromListing: out.stdout)) }
             else { targets = .failed(Self.reason(out)) }
             host.refresh(Self.sendModeName)
@@ -129,7 +130,7 @@ final class TaildropExtension: LauncherExtension {
         let paths = sending.map(\.path)
         Task {
             defer { Outgoing.release(sending) }
-            let out = await run(["file", "cp", "--update-interval=0"] + paths + [t.name + ":"])
+            let out = await run(Taildrop.arguments(paths: paths, name: t.name))
             transfers[t.address] = out.code == 0 ? .sent : .failed(Self.reason(out))
             host.refresh(Self.sendModeName)
         }
@@ -206,14 +207,13 @@ final class TaildropExtension: LauncherExtension {
 
     /// The last line of what went wrong, short enough for a row.
     private static func reason(_ out: Subprocess.Output) -> String {
-        let lines = (out.stderr + "\n" + out.stdout).split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("Warning: client version") }
-        return lines.last ?? "tailscale exited with \(out.code)"
+        let input = ["stderr": out.stderr, "stdout": out.stdout, "code": String(out.code)]
+        return (try? LuaPlugin.call("taildrop:send", "reason", input, as: String.self)) ?? "Taildrop failed"
     }
 
     /// Runs the tailscale CLI off the main thread.
     private func run(_ args: [String]) async -> Subprocess.Output {
+        guard !args.isEmpty else { return Subprocess.Output(code: -1, stdout: "", stderr: "Taildrop unavailable") }
         guard let exe = executable else {
             return Subprocess.Output(code: -1, stdout: "", stderr: "tailscale CLI not found: brew install tailscale, or set extensions.taildrop.cli")
         }

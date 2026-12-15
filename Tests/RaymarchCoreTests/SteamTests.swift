@@ -46,4 +46,10 @@ import Testing
         #expect(s.enabled == false)
         #expect(try s.bool("root_search"))
     }
+
+    @Test func manifestFallbackAndInvalidID() {
+        let game = Steam.game(manifest: "\"appid\" \"620\"\n\"Name\" \"Portal 2\"", library: "/Steam")
+        #expect(game?.folder == "/Steam/steamapps/common/Portal 2")
+        #expect(Steam.game(manifest: "\"appid\" \"../bad\"\n\"name\" \"Bad\"", library: "/Steam") == nil)
+    }
 }

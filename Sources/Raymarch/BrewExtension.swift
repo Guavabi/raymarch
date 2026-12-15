@@ -74,19 +74,13 @@ final class BrewExtension: LauncherExtension {
                 job = PanelItem(title: job.title, symbol: job.symbol, kind: ItemKind(label: "Run again"),
                                 keepsOpen: true) { [unowned self] in brew.run(action, args) }
             }
-            return PanelResults([job] + lines.map { line in
-                PanelItem(title: line, symbol: Self.symbol(forLine: line), keepsOpen: true) {
+            let symbols = (try? LuaPlugin.call("brew:install", "symbols", lines, as: [String].self)) ?? []
+            return PanelResults([job] + lines.enumerated().map { i, line in
+                PanelItem(title: line, symbol: symbols.indices.contains(i) ? symbols[i] : "text.alignleft", keepsOpen: true) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(line, forType: .string)
                 }
             })
         }, onClose: host.backToRoot)
-    }
-
-    private static func symbol(forLine line: String) -> String {
-        if Brew.isError(line) || line.hasPrefix("[exited with") { return "xmark.octagon" }
-        if line.hasPrefix("Warning: ") { return "exclamationmark.triangle" }
-        if line.hasPrefix("==> ") || line.hasPrefix("🍺") { return "arrow.right.circle" }
-        return "text.alignleft"
     }
 }
