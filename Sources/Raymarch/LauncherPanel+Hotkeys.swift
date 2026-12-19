@@ -31,7 +31,9 @@ extension LauncherPanel {
         self.mode = mode
         chooseInput()
         setPlaceholder()
-        input.stringValue = query
+        // Match present(_:query:) on a warm open. Assigning even the same text
+        // would reset the editor and measure work that a hotkey never does.
+        if self.query != query { input.stringValue = query }
         self.query = query
         results = mode.search(query)
         selected = 0

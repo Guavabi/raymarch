@@ -41,7 +41,7 @@ extension AppDelegate {
             var i = 0
             if let scenario = ProcessInfo.processInfo.environment["RAYMARCH_BENCH_LOOP"] {
                 // Runs one scenario for a few seconds, to look at with a profiler.
-                panel.preview(appsMode)
+                panel.preview(appsMode, query: rootQuery)
                 let end = Date().addingTimeInterval(6)
                 while Date() < end {
                     if scenario == "search" {
@@ -53,7 +53,7 @@ extension AppDelegate {
                         try? await Task.sleep(for: .milliseconds(1))
                         if reloadConfig() { applyConfig() }
                         rescanIfNeeded()
-                        panel.preview(appsMode)
+                        panel.preview(appsMode, query: rootQuery)
                         frame()
                         continue
                     }
@@ -80,7 +80,7 @@ extension AppDelegate {
             await time("clipboard search, 200 mixed entries") {
                 precondition(history.search("the", limit: 12).count == 12)
             }
-            panel.preview(appsMode)
+            panel.preview(appsMode, query: rootQuery)
             await time("keystroke to frame, 13 queries in turn") {
                 panel.setQuery(queries[i % queries.count]); i += 1
                 frame()
@@ -114,7 +114,7 @@ extension AppDelegate {
             }) {
                 if reloadConfig() { applyConfig() }
                 rescanIfNeeded()
-                panel.preview(appsMode)
+                panel.preview(appsMode, query: rootQuery)
                 frame()
             }
             await time("open after typing and close", rounds: 200, before: {
@@ -125,7 +125,7 @@ extension AppDelegate {
             }) {
                 if reloadConfig() { applyConfig() }
                 rescanIfNeeded()
-                panel.preview(appsMode)
+                panel.preview(appsMode, query: rootQuery)
                 frame()
             }
             panel.setQuery("term")
@@ -136,7 +136,7 @@ extension AppDelegate {
             print("rows drawn while hidden, after typing and closing: \(LauncherPanel.rowsDrawn - drawn)")
             drawn = LauncherPanel.rowsDrawn
             var t = cpu()
-            panel.preview(appsMode)
+            panel.preview(appsMode, query: rootQuery)
             let t1 = cpu() - t
             t = cpu()
             panel.displayIfNeeded()

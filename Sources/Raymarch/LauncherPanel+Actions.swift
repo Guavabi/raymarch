@@ -55,10 +55,6 @@ extension LauncherPanel {
                 caps.textColor = actionsKeys.textColor
                 caps.borderColor = actionsKeys.borderColor
                 caps.keys = entry.keys
-                label.wantsLayer = true
-                caps.wantsLayer = true
-                label.layerContentsRedrawPolicy = .onSetNeedsDisplay
-                caps.layerContentsRedrawPolicy = .onSetNeedsDisplay
                 label.isHidden = true
                 caps.isHidden = true
                 footer.addSubview(label)

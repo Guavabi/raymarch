@@ -162,6 +162,7 @@ final class RowStyle {
     }
     private let leftImages = RowPixels<LeftKey>(limit: 8 * 1024 * 1024)
     private let rightImages = RowPixels<RightKey>(limit: 4 * 1024 * 1024)
+    var cacheTitles = true
 
     func clearImages() {
         leftImages.clear()
@@ -169,7 +170,7 @@ final class RowStyle {
     }
 
     func leftImage(_ c: RowContent, title: CTLine?, size: CGSize, scale: CGFloat, draw: () -> CGImage?) -> CGImage? {
-        guard c.catalogItem, !c.busy, !c.working, let title else { return draw() }
+        guard cacheTitles, c.catalogItem, !c.busy, !c.working, let title else { return draw() }
         let key = LeftKey(line: ObjectIdentifier(title), icon: c.image.map(ObjectIdentifier.init),
                           aliases: c.aliases, size: size, scale: scale)
         return leftImages.image(key, icon: c.image, line: title, draw: draw)

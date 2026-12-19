@@ -30,6 +30,9 @@ extension LauncherPanel {
             return
         }
         if !gridView.isHidden { gridView.isHidden = true }
+        // A long, continuous scroll would evict every title we want to reuse
+        // on the next edit. Rows already on screen still move without drawing.
+        style.cacheTitles = offset == 0
         let shown = mode.showsDetail && mode.detailOnly ? 0 : visibleCount
         let scale = backingScaleFactor, points = Self.iconPoints(config), space = pixelSpace
         // One column for the kind labels, as wide as the widest one showing, so key caps line up.

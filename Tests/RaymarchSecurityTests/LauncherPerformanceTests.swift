@@ -52,6 +52,13 @@ import Testing
         style.clearImages()
         render(1)
         #expect(draws == 7)
+        style.cacheTitles = false
+        render(1)
+        render(1)
+        #expect(draws == 9)
+        style.cacheTitles = true
+        render(1)
+        #expect(draws == 9)
     }
 
     @Test func selectionUpdatesBothHighlightAndReusedActions() throws {
