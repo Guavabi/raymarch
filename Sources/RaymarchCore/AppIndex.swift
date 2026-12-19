@@ -126,6 +126,20 @@ public enum Fuzzy {
         return or < 0x80
     }
 
+    /// For ASCII queries a non-ASCII grapheme can only contribute one gap. Preserve that
+    /// distance even for emoji and combining marks, without splitting the name on each search.
+    /// Normalize first because some characters (e.g. the Greek question mark) equal ASCII.
+    /// Swift reports LF for the CRLF grapheme's asciiValue, but it doesn't equal LF.
+    static func projectedBytes(_ text: String) -> [UInt8] {
+        text.precomposedStringWithCanonicalMapping.map { $0 == "\r\n" ? 0xFF : ($0.asciiValue ?? 0xFF) }
+    }
+
+    /// Spaces can stand for separators or be skipped altogether. A missing bit for
+    /// anything else rules out both ordered matching and the any-word-order fallback.
+    static func requiredBytes(_ query: [UInt8]) -> UInt64 {
+        query.reduce(0) { $1 == 32 ? $0 : $0 | (1 &<< $1) }
+    }
+
     /// The score for lowercased ASCII bytes; the same rules as `score(characters:)`.
     @inline(__always)
     static func score(ascii q: UnsafeBufferPointer<UInt8>, _ c: UnsafeBufferPointer<UInt8>) -> Int? {
@@ -222,7 +236,7 @@ public enum Fuzzy {
 /// buffer, so ranking a query allocates only its result.
 public struct SearchIndex: Sendable {
     public let count: Int
-    /// Every lowercased name, end to end; name `i` is `bytes[starts[i]..<starts[i + 1]]`.
+    /// One byte per character for ASCII searches. Name i is bytes[starts[i]..<starts[i + 1]].
     private let bytes: [UInt8]
     private let starts: [Int]
     /// Length of each name as written, the tie-break between equal scores.
@@ -231,24 +245,24 @@ public struct SearchIndex: Sendable {
     private let lowered: [String]
     /// A bit for each byte modulo 64. A missing bit rules out a match before fuzzy scoring.
     private let masks: [UInt64]
-    private let ascii: [Bool]
 
     public init(names: [String]) {
         count = names.count
-        var bytes: [UInt8] = [], starts = [0], lengths: [Int] = [], lowered: [String] = [], ascii: [Bool] = []
+        var bytes: [UInt8] = [], starts = [0], lengths: [Int] = [], lowered: [String] = []
         var masks: [UInt64] = []
         for name in names {
             let low = name.lowercased()
             let isASCII = low.utf8.allSatisfy { $0 < 0x80 }
-            bytes.append(contentsOf: low.utf8)
+            let start = bytes.count
+            if isASCII { bytes.append(contentsOf: low.utf8) }
+            else { bytes.append(contentsOf: Fuzzy.projectedBytes(low)) }
             starts.append(bytes.count)
             lengths.append(min(name.utf8.count, 0xFFFFF))
             lowered.append(isASCII ? "" : low)
-            masks.append(low.utf8.reduce(0) { $0 | (1 &<< $1) })
-            ascii.append(isASCII)
+            masks.append(bytes[start...].reduce(0) { $0 | (1 &<< $1) })
         }
         self.masks = masks
-        (self.bytes, self.starts, self.lengths, self.lowered, self.ascii) = (bytes, starts, lengths, lowered, ascii)
+        (self.bytes, self.starts, self.lengths, self.lowered) = (bytes, starts, lengths, lowered)
     }
 
     /// Indices of the names matching the query, best first, exactly as `Fuzzy.rank` orders them (equal
@@ -283,14 +297,15 @@ public struct SearchIndex: Sendable {
             qASCII = q.allSatisfy { $0 < 0x80 }
         }
         guard !q.isEmpty, count > 0 else { return }
-        // Spaces can match separators or be skipped during subsequence matching.
-        let required = q.reduce(UInt64(0)) { $1 == 32 ? $0 : $0 | (1 &<< $1) }
-        let text = String(decoding: q, as: UTF8.self)
+        // Keep the character matcher for non-ASCII queries and CRLF in a mixed string.
+        let project = qASCII && !q.contains(13)
+        let text = project ? "" : String(decoding: q, as: UTF8.self)
+        let required = Fuzzy.requiredBytes(q)
         bytes.withUnsafeBufferPointer { all in
             q.withUnsafeBufferPointer { qb in
                 for i in 0..<count {
                     let s: Int?
-                    if ascii[i] {
+                    if project || lowered[i].isEmpty {
                         if !qASCII || masks[i] & required != required { continue }
                         s = Fuzzy.score(ascii: qb, UnsafeBufferPointer(rebasing: all[starts[i]..<starts[i + 1]]))
                     } else {
@@ -323,13 +338,13 @@ struct Corpus: Sendable {
         let needle = Array(needle.utf8)
         guard !needle.isEmpty, needle.count <= bytes.count else { return }
         bytes.withUnsafeBytes { hay in
-            var from = 0, i = 0
-            while from + needle.count <= hay.count,
-                  let hit = memmem(hay.baseAddress! + from, hay.count - from, needle, needle.count) {
-                let at = hay.baseAddress!.distance(to: UnsafeRawPointer(hit))
-                while ends[i] <= at { i += 1 }
-                // A match running past the end of its text belongs to none.
-                if at + needle.count <= ends[i] { found(i); from = ends[i] } else { from = at + 1 }
+            needle.withUnsafeBytes { pin in
+                var from = 0, i = 0
+                while let at = ByteSearch.first(pin, in: hay, from: from) {
+                    while ends[i] <= at { i += 1 }
+                    // A match running past the end of its text belongs to none.
+                    if at + pin.count <= ends[i] { found(i); from = ends[i] } else { from = at + 1 }
+                }
             }
         }
     }

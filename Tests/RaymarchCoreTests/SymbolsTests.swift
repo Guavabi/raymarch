@@ -64,6 +64,26 @@ import Testing
         #expect(SymbolCatalog.recording("✓", in: (0..<100).map(String.init)).count == 64)
     }
 
+    @Test func recentRowsPreserveRandomAccessAndTheOriginalSuffix() {
+        let catalog = Self.catalog
+        let all = catalog.search("")
+        let positions = [all.count - 1, 0, 2, 1, 7, 8, 50, 50]
+        let recent = positions.map { all[$0].glyph }
+        let result = catalog.search("", recent: recent)
+        let moved = Set(positions)
+        let expected = positions + all.indices.filter { !moved.contains($0) }
+        #expect(result.count == expected.count)
+        #expect(expected.indices.allSatisfy { result[$0] == all[expected[$0]] })
+        #expect(catalog.search("", recent: [all[0].glyph]) == all)
+        #expect(catalog.search("", recent: [all[1].glyph]) != all)
+    }
+
+    @Test func longestTermFirstKeepsExactPhraseAndPickerOrder() {
+        let catalog = Self.unicode
+        #expect(catalog.search("a arrow") == catalog.search("arrow a"))
+        #expect(Self.catalog.search("up arrow").first?.name == "up arrow")
+    }
+
     @Test func settingsAndCommandDefaults() throws {
         let defaults = Config.standard
         let settings = try #require(defaults.extensions["symbols"])

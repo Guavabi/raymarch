@@ -19,6 +19,14 @@ import Testing
         #expect(ClipEntry(text: String(repeating: " ", count: 1000) + "end", date: date).preview.isEmpty)
     }
 
+    @Test func previewCountsFollowCharacterBoundaries() {
+        for s in ["", "a", "\r\n\n a  b\r\n", "👩‍💻e\u{301} \t🇨🇭", "a\u{a0}b\u{2028}c",
+                  String(decoding: Array(UInt8(0)...127), as: UTF8.self), String(repeating: "a b\r\n", count: 20_000)] {
+            let values = ClipEntry(text: s, date: date).information.map(\.value)
+            #expect(values == ["Text", String(s.count), String(s.split(whereSeparator: \.isWhitespace).count)])
+        }
+    }
+
     @Test func imagePreviewAndInformation() {
         let entry = ClipEntry(image: image, date: date)
         #expect(entry.preview == "Image (12×8)")
@@ -114,6 +122,21 @@ import Testing
         history.limit = -1
         #expect(history.limit == 1)
         #expect(history.entries.map(\.text) == ["newest"])
+    }
+
+    @Test func mixedScriptSearchMatchesFuzzyScoresAfterEdits() {
+        var history = ClipboardHistory(limit: 8)
+        for text in ["a👩‍💻b", "a🇨🇭b", "a...b", "a\u{301}b", "café", "b a", "one\ntwo", "👍🏻 a:b"] {
+            history.add(text, at: date)
+        }
+        history.add("a👩‍💻b", at: date)
+        history.remove(ClipEntry(text: "a...b", date: date))
+        for query in ["AB", "a b", "a", "b a", "abx", "a:b", "👩‍💻", "e\u{301}", "two one"] {
+            let sorted = history.entries.compactMap { entry in
+                Fuzzy.score(query, entry.preview).map { (entry, $0) }
+            }.sorted { $0.1 > $1.1 }.map(\.0)
+            #expect(history.search(query, limit: 3) == Array(sorted.prefix(3)))
+        }
     }
 
     @Test func searchRanksMatchesAndKeepsRecencyForTies() {

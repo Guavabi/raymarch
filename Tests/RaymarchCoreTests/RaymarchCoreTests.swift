@@ -122,6 +122,17 @@ import Testing
         }
     }
 
+    @Test func asciiIndexPreservesGraphemeDistancesAndSeparators() {
+        let names = ["a👩‍💻b", "a👨‍👨‍👧‍👦b", "a🇨🇭b", "ae\u{301}b", "a\u{301}b", "a\r\n🍐b",
+                     "Α\u{37e}β", "é_abc", "Ü/a.b", "👋🏽-a:b", "A1️⃣b", "über-café", "x\u{1fef}"]
+        let index = SearchIndex(names: names)
+        for query in ["ab", "a b", "b a", "a", "b", ";", "`", "_abc", "b ü", "a:b", "a1", "caf", "café", "🇨🇭", "\n", "\r\n"] {
+            var scores = [Int?](repeating: nil, count: names.count)
+            index.matches(query) { scores[$0] = $1 }
+            #expect(scores == names.map { Fuzzy.score(query, $0) }, "query \(query.debugDescription)")
+        }
+    }
+
     @Test func asciiScoreMatchesCharacterScore() {
         let names = ["safari", "system settings", "reset-tool", "disk_utility", "a.b", "activity monitor", "", "x", "aab aab"]
         for q in ["s", "set", "tool", "utility", "b", "actmon", "", "x", "xx", "ab", "aa", "ba", "system settingsx", "m", " "] {

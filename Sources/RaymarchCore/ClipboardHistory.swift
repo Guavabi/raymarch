@@ -31,6 +31,8 @@ public struct ClipEntry: Codable, Hashable, Sendable {
     public let preview: String
     /// `preview` lowercased, for matching.
     let matchText: String
+    fileprivate let matchBytes: [UInt8]
+    fileprivate let mask: UInt64
 
     public init(text: String, date: Date, source: String? = nil, sourcePath: String? = nil) {
         self.text = text
@@ -41,6 +43,8 @@ public struct ClipEntry: Codable, Hashable, Sendable {
         let collapsed = text.prefix(1000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         preview = String(collapsed.prefix(300))
         matchText = preview.lowercased()
+        matchBytes = matchText.utf8.allSatisfy { $0 < 128 } ? Array(matchText.utf8) : Fuzzy.projectedBytes(matchText)
+        mask = Fuzzy.requiredBytes(matchBytes)
     }
 
     public init(image: ClipImage, date: Date, source: String? = nil, sourcePath: String? = nil) {
@@ -51,6 +55,8 @@ public struct ClipEntry: Codable, Hashable, Sendable {
         self.sourcePath = sourcePath
         preview = "Image (\(image.width)×\(image.height))"
         matchText = "image \(image.width)x\(image.height)"
+        matchBytes = Array(matchText.utf8)
+        mask = Fuzzy.requiredBytes(matchBytes)
     }
 
     /// What makes two entries the same copy: the text, or the image's content.
@@ -71,10 +77,39 @@ public struct ClipEntry: Codable, Hashable, Sendable {
             rows.append(("Size", ByteCountFormatter.string(fromByteCount: Int64(image.bytes), countStyle: .file), nil))
         } else {
             rows.append(("Type", "Text", nil))
-            rows.append(("Characters", String(text.count), nil))
-            rows.append(("Words", String(text.split(whereSeparator: \.isWhitespace).count), nil))
+            let counts = textCounts()
+            rows.append(("Characters", String(counts.characters), nil))
+            rows.append(("Words", String(counts.words), nil))
         }
         return rows
+    }
+
+    /// Count transitions into words instead of allocating a substring for every word
+    /// while moving through history. CRLF is the only multi-byte ASCII grapheme.
+    private func textCounts() -> (characters: Int, words: Int) {
+        var source = text
+        return source.withUTF8 { bytes in
+            var characters = 0, words = 0, space = true
+            if Fuzzy.isASCII(bytes) {
+                characters = bytes.count
+                var previous: UInt8 = 0
+                for byte in bytes {
+                    let blank = byte == 32 || (9...13).contains(byte)
+                    if space && !blank { words += 1 }
+                    if byte == 10 && previous == 13 { characters -= 1 }
+                    space = blank
+                    previous = byte
+                }
+            } else {
+                for ch in text {
+                    characters += 1
+                    let blank = ch.isWhitespace
+                    if space && !blank { words += 1 }
+                    space = blank
+                }
+            }
+            return (characters, words)
+        }
     }
 
     private enum CodingKeys: String, CodingKey { case text, image, date, source, sourcePath = "source_path" }
@@ -160,12 +195,26 @@ public struct ClipboardHistory: Sendable {
     public func search(_ query: String, limit: Int) -> [ClipEntry] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return Array(entries.prefix(limit)) }
-        let lower = q.lowercased()
-        return entries.enumerated()
-            .compactMap { i, e in Fuzzy.score(lowercased: lower, e.matchText).map { (e, $0, i) } }
-            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }
-            .prefix(limit)
-            .map(\.0)
+        let lower = q.lowercased(), bytes = Array(lower.utf8)
+        // Rank small indices, not whole entries with strings, images and source metadata.
+        var hits: [(index: Int, score: Int)] = []
+        hits.reserveCapacity(entries.count)
+        bytes.withUnsafeBufferPointer { query in
+            let ascii = Fuzzy.isASCII(query), required = Fuzzy.requiredBytes(bytes)
+            for i in entries.indices {
+                let score: Int?
+                if ascii {
+                    guard entries[i].mask & required == required else { continue }
+                    score = entries[i].matchBytes.withUnsafeBufferPointer { Fuzzy.score(ascii: query, $0) }
+                } else {
+                    score = Fuzzy.score(characters: lower, entries[i].matchText)
+                }
+                if let score { hits.append((i, score)) }
+            }
+        }
+        // Stable sort keeps the original (newest first) order within each tier.
+        hits.sort { $0.score > $1.score }
+        return hits.prefix(limit).map { entries[$0.index] }
     }
 
     private mutating func trim() {

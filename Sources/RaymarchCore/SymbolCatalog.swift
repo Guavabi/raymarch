@@ -77,14 +77,38 @@ public struct SymbolCatalog: Sendable {
     public struct Results: RandomAccessCollection, Equatable, Sendable {
         let catalog: SymbolCatalog
         let indices_: [Int32]?
+        // The empty query puts up to 64 recently used glyphs first. Keep the
+        // permutation as that prefix and the holes it left in the original list.
+        private let recent: [Int]
+        private let skipped: [Int]
+
+        fileprivate init(catalog: SymbolCatalog, indices_: [Int32]?, recent: [Int] = []) {
+            self.catalog = catalog
+            self.indices_ = indices_
+            self.recent = recent
+            self.skipped = recent.isEmpty ? [] : Set(recent).sorted()
+        }
+
         public var startIndex: Int { 0 }
-        public var endIndex: Int { indices_?.count ?? catalog.count }
-        public subscript(position: Int) -> Entry { catalog.entry(indices_.map { Int($0[position]) } ?? position) }
+        public var endIndex: Int { indices_?.count ?? (catalog.count + recent.count - skipped.count) }
+        public subscript(position: Int) -> Entry { catalog.entry(row(position)) }
+
+        private func row(_ position: Int) -> Int {
+            if let indices_ { return Int(indices_[position]) }
+            if position < recent.count { return recent[position] }
+            var i = position - recent.count
+            for hole in skipped {
+                if hole > i { break }
+                i += 1
+            }
+            return i
+        }
+
         public static func == (a: Results, b: Results) -> Bool {
-            if let x = a.indices_, let y = b.indices_ { return x == y }
             guard a.count == b.count else { return false }
-            guard let explicit = a.indices_ ?? b.indices_ else { return true }
-            return explicit.enumerated().allSatisfy { $0.offset == Int($0.element) }
+            if let x = a.indices_, let y = b.indices_ { return x == y }
+            if a.indices_ == nil && b.indices_ == nil && a.recent == b.recent { return true }
+            return a.indices.allSatisfy { a.row($0) == b.row($0) }
         }
     }
 
@@ -247,11 +271,9 @@ public struct SymbolCatalog: Sendable {
             var hits: [Int] = []
             haystack.withUnsafeBytes { hay in
                 needle.withUnsafeBytes { pin in
-                    guard let base = hay.baseAddress, let nb = pin.baseAddress else { return }
                     var row = 0
                     var at = 0
-                    while at < hay.count, let p = memmem(base + at, hay.count - at, nb, pin.count) {
-                        let offset = base.distance(to: p)
+                    while let offset = ByteSearch.first(pin, in: hay, from: at) {
                         var low = row, high = starts.count - 1
                         if low == high || Int(starts[low + 1]) > offset { high = low }
                         while low < high {
@@ -279,19 +301,21 @@ public struct SymbolCatalog: Sendable {
     public func search(_ query: String, recent: [String] = []) -> Results {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
-            let first = recent.compactMap(index(ofGlyph:))
-            if first.isEmpty { return Results(catalog: self, indices_: nil) }
-            let seen = Set(first)
-            return Results(catalog: self, indices_: (first + (0..<count).filter { !seen.contains($0) }).map(Int32.init))
+            return Results(catalog: self, indices_: nil, recent: recent.compactMap(index(ofGlyph:)))
         }
         let glyph = index(ofGlyph: text) ?? Self.codePoint(text).flatMap { index(ofGlyph: String(Character($0))) }
         if let glyph, !text.unicodeScalars.allSatisfy({ $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0)) }) {
             return Results(catalog: self, indices_: [Int32(glyph)])
         }
-        let terms = Self.words(text)
+        var terms = Self.words(text)
         guard !terms.isEmpty else { return Results(catalog: self, indices_: glyph.map { [Int32($0)] } ?? []) }
         let phrase = terms.joined(separator: " ")
         let phraseBytes = Array(phrase.utf8)
+        // Match the longest term first so "a circle" doesn't produce nearly
+        // the entire table as candidates. Only exact names depend on term order.
+        if terms.count > 1, let longest = terms.indices.max(by: { terms[$0].utf8.count < terms[$1].utf8.count }) {
+            terms.swapAt(0, longest)
+        }
         var found = Self.matches(terms, haystack, starts)
         if let named { found += Self.matches(terms, named.haystack, named.starts).map { $0 + ordered.count } }
         var exact: [Int32] = []
