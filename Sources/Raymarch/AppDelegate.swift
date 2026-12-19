@@ -27,7 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var configModified: Date?
     /// Watches the config's directory while live_reload is on.
     var configWatcher: DirectoryWatcher?
-    var luaScripts: [String: ScriptCommand] = [:]
+    var luaScripts: [String: ScriptCommand] = [:] {
+        didSet { cachedCommands = nil }
+    }
     var luaLoad: Task<Void, Never>?
 
     var hotKey: HotKey?
@@ -191,8 +193,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             appearance: { [unowned self] in config.appearance })
     }()
-    var activeExtensions: [LauncherExtension] = []
+    var activeExtensions: [LauncherExtension] = [] {
+        didSet { cachedCommands = nil }
+    }
 
+    var cachedCommands: [Command]?
     var catalogStore: Catalog?
     /// The hits of the root search under way, and the ones an extension added to it through
     /// ExtensionHost.catalogRows; neither gets a second row.

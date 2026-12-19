@@ -33,6 +33,9 @@ extension AppDelegate {
     // MARK: Commands
 
     var commands: [Command] {
+        // Registration and dispatch both look up commands by ID. Build their closures
+        // once per extension configuration / Lua reload, including buried hotkey targets.
+        if let cachedCommands { return cachedCommands }
         let list = [
             Command(id: "pick_color", customTitle: "Pick Color") { [unowned self] in colorPicker.pick() },
             Command(id: "color_history", customTitle: "Color History") { [unowned self] in
@@ -68,7 +71,9 @@ extension AppDelegate {
                 showLinkGroup(id, group)
             }
         }
-        return (builtins + scripts + groups).filter { !config.disabledCommands.contains($0.id) }
+        let enabled = (builtins + scripts + groups).filter { !config.disabledCommands.contains($0.id) }
+        cachedCommands = enabled
+        return enabled
     }
 
     /// Lists a link group's links; typing filters them by title or address, Enter opens one.

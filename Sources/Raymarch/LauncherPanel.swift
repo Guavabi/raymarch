@@ -44,6 +44,14 @@ final class LauncherPanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
     /// The field that takes the typing in the current mode.
     var input: NSTextField { mode.secret ? secretField : field }
 
+    /// Reading the cell's stringValue during editing can make AppKit synchronize its
+    /// contents back into the editor and lay out the same text again. Leave secure
+    /// input to NSSecureTextField.
+    var inputText: String {
+        if !mode.secret, let editor = field.currentEditor() { return editor.string }
+        return input.stringValue
+    }
+
     /// Shows the field of the current mode. The other one is emptied, so a secret does not stay behind.
     func chooseInput() {
         guard field.isHidden != mode.secret else { return }
@@ -57,7 +65,10 @@ final class LauncherPanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
     /// Tools and AutoFill each pop a window of their own over the field, which in this borderless panel
     /// shows up as a large blank rectangle.
     private lazy var searchEditor: NSTextView = {
-        let editor = NSTextView()
+        // A single line needs no TextKit 2 viewport fragments. Use the field's line
+        // height without extra leading so the glyphs stay aligned when focus changes.
+        let editor = NSTextView(usingTextLayoutManager: false)
+        editor.layoutManager?.usesFontLeading = false
         editor.isFieldEditor = true
         editor.isAutomaticTextCompletionEnabled = false
         editor.isAutomaticSpellingCorrectionEnabled = false
@@ -99,6 +110,7 @@ final class LauncherPanel: NSPanel, NSTextFieldDelegate, NSWindowDelegate {
     var keyMonitor: Any?
     /// Trackpad scroll distance not yet turned into whole rows.
     var scrollRemainder: CGFloat = 0
+    let visibleIcons = IconCache.Visible()
     /// Symbols and ready-made images (color swatches) as pixels at icon size, made once each.
     var symbolCache: [String: CGImage] = [:]
     var readyImages: [ObjectIdentifier: (source: NSImage, pixels: CGImage)] = [:]

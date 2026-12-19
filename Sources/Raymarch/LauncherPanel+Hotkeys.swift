@@ -11,7 +11,7 @@ extension LauncherPanel {
         self.mode = mode
         chooseInput()
         setPlaceholder()
-        if self.query != query || input.stringValue != query { input.stringValue = query }
+        if self.query != query || inputText != query { input.stringValue = query }
         self.query = query
         results = mode.search(query)
         selected = 0

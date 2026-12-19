@@ -44,6 +44,10 @@ extension AppDelegate {
                 panel.preview(appsMode)
                 let end = Date().addingTimeInterval(6)
                 while Date() < end {
+                    if scenario == "search" {
+                        for query in queries { Self.touch(mode.search(query)) }
+                        continue
+                    }
                     if scenario == "open" {
                         panel.dismiss(restoreFocus: false)
                         try? await Task.sleep(for: .milliseconds(1))
@@ -68,6 +72,14 @@ extension AppDelegate {
             await time("search \"s\"") { Self.touch(mode.search("s")) }
             await time("search \"actmon\"") { Self.touch(mode.search("actmon")) }
             await time("clipboard search \"the\"") { Self.touch(clip.search("the")) }
+            // Comparable even with an empty or disabled clipboard. Include composed characters
+            // and emoji, and make the strings different so a search has to break ties.
+            let history = ClipboardHistory(limit: 200, entries: (0..<200).map {
+                ClipEntry(text: "Folder \($0) — 👩‍💻 notes about the project, changes, and café plans", date: .distantPast)
+            })
+            await time("clipboard search, 200 mixed entries") {
+                precondition(history.search("the", limit: 12).count == 12)
+            }
             panel.preview(appsMode)
             await time("keystroke to frame, 13 queries in turn") {
                 panel.setQuery(queries[i % queries.count]); i += 1
@@ -82,6 +94,12 @@ extension AppDelegate {
                 frame()
             }
             panel.setQuery("")
+            var step = 1
+            await time("move within visible rows to frame") {
+                panel.moveSelection(step)
+                step = -step
+                frame()
+            }
             await time("move selection to frame") {
                 panel.moveSelection(1)
                 frame()
@@ -126,6 +144,29 @@ extension AppDelegate {
             t = cpu()
             CATransaction.flush()
             print(String(format: "then opening draws \(LauncherPanel.rowsDrawn - drawn) rows: prepare %.0f, display %.0f, commit %.0f µs", t1, t2, cpu() - t))
+            // setQuery measures programmatic replacements. Exercise the live field editor and
+            // its delegate too, without making Raymarch the frontmost application.
+            panel.setQuery("saf")
+            panel.makeFirstResponder(panel.input)
+            if let editor = panel.input.currentEditor() as? NSTextView {
+                await time("editor replacement to frame") {
+                    let next = panel.query == "saf" ? "safa" : "saf"
+                    editor.insertText(next, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+                    precondition(panel.query == next)
+                    frame()
+                }
+            }
+            let unicode = SymbolCatalog(.unicode)
+            await time("Unicode open with recents", rounds: 80) {
+                precondition(unicode.search("", recent: ["✓", "⌘"]).first?.glyph == "✓")
+            }
+            await time("Unicode search \"arrow\"", rounds: 80) {
+                precondition(!unicode.search("arrow").isEmpty)
+            }
+            let large = ClipEntry(text: String(repeating: "a b words\r\n", count: 10_000), date: .distantPast)
+            await time("clipboard info, 100k characters", rounds: 80) {
+                precondition(large.information.last?.value == "30000")
+            }
             NSApp.terminate(nil)
         }
     }

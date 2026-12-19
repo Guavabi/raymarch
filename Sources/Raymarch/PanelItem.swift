@@ -124,16 +124,23 @@ final class PanelResults {
     let count: Int
     /// Stable IDs for lists that can change order while the panel is open.
     let selectionIDs: [String]?
-    private let make: (Int) -> PanelItem
+    private let make: ((Int) -> PanelItem)?
+    private let items: [PanelItem]
     private var made: [Int: PanelItem] = [:]
 
     init(count: Int, selectionIDs: [String]? = nil, make: @escaping (Int) -> PanelItem) {
         self.count = count
         self.selectionIDs = selectionIDs
         self.make = make
+        self.items = []
     }
 
-    convenience init(_ items: [PanelItem]) { self.init(count: items.count) { items[$0] } }
+    init(_ items: [PanelItem]) {
+        self.count = items.count
+        self.selectionIDs = nil
+        self.make = nil
+        self.items = items
+    }
 
     static let empty = PanelResults([])
 
@@ -141,7 +148,11 @@ final class PanelResults {
     var first: PanelItem? { count > 0 ? self[0] : nil }
 
     subscript(index: Int) -> PanelItem {
+        guard let make else { return items[index] }
         if let item = made[index] { return item }
+        // Typically a page is read in one go. Avoid moving the large PanelItems through
+        // a succession of growing hash tables on each edit.
+        if made.isEmpty { made.reserveCapacity(min(count, 12)) }
         let item = make(index)
         made[index] = item
         return item

@@ -23,49 +23,56 @@ extension LauncherPanel {
     }
 
     func refresh() {
+        visibleIcons.beginFrame()
         let a = config.appearance
         if let grid = gridLayout {
             refreshGrid(grid)
             return
         }
-        gridView.isHidden = true
+        if !gridView.isHidden { gridView.isHidden = true }
         let shown = mode.showsDetail && mode.detailOnly ? 0 : visibleCount
         let scale = backingScaleFactor, points = Self.iconPoints(config), space = pixelSpace
         // One column for the kind labels, as wide as the widest one showing, so key caps line up.
         var kindColumn: CGFloat = 0
-        for i in 0..<shown {
-            if let kind = results[offset + i].kind, !kind.standalone { kindColumn = max(kindColumn, style.kindWidth(kind.label)) }
-        }
         var wanted: [RowContent] = []
         wanted.reserveCapacity(shown)
         let ownKindLimit = ((a.width - a.padding * 2) * 0.55).rounded()
-        // A long folder of an agent does not take the row from the titles.
-        kindColumn = min(kindColumn, ownKindLimit)
         for i in 0..<shown {
             let item = results[offset + i]
             var content = RowContent(title: item.title, keys: item.shortcut ?? [], aliases: item.aliases, busy: item.busy)
+            content.catalogItem = item.hotkeyTarget != nil
             content.working = item.working
             content.selfModify = item.selfModify
             content.finishedAgent = item.finishedAgent
             content.blockedAgent = item.blockedAgent
             if a.showIcons, let badge = item.shortcutBadge, content.keys.count > 0 {
-                content.badge = IconCache.shared.icon(for: badge, points: style.caps.capHeight, scale: scale, space: space)
+                content.badge = visibleIcons.icon(for: badge, points: style.caps.capHeight, scale: scale, space: space)
             }
             if let kind = item.kind {
                 content.kind = kind.label
                 content.kindAccent = item.quit != nil && item.isRunning()
-                content.kindWidth = kind.standalone ? min(style.kindWidth(kind.label), ownKindLimit) : kindColumn
+                let width = min(style.kindWidth(kind.label), ownKindLimit)
+                if kind.standalone { content.kindWidth = width }
+                else { kindColumn = max(kindColumn, width) }
             }
             if !a.showIcons {
                 content.image = nil
             } else if let path = item.iconPath {
-                content.image = IconCache.shared.icon(for: path, points: points, scale: scale, space: space)
+                content.image = visibleIcons.icon(for: path, points: points, scale: scale, space: space)
             } else if let ready = item.image {
                 content.image = pixels(of: ready)
             } else {
                 content.image = item.symbol.flatMap(symbolImage(_:))
             }
             wanted.append(content)
+        }
+        visibleIcons.load(in: space) { [weak self] in
+            guard let self, isVisible || mode.name == "apps" else { return }
+            refresh()
+        }
+        // Fill the shared column after looking up each result (and its action closures) just once.
+        for i in wanted.indices where wanted[i].kindWidth == 0 && !wanted[i].kind.isEmpty {
+            wanted[i].kindWidth = kindColumn
         }
         if (0..<shown).contains(where: { rows[$0].content != wanted[$0] || rows[$0].frame.width != listWidth }) { place(wanted) }
         for (i, row) in rows.enumerated() where row.isHidden != (i >= shown) { row.isHidden = i >= shown }
@@ -79,6 +86,17 @@ extension LauncherPanel {
         }
         layoutContents(resultsHeight: shown > 0 ? Double(shown) * a.rowHeight + a.padding : 0)
         layoutDetail()
+    }
+
+    /// Inside the current page only the highlight, shortcuts and preview depend on selection.
+    /// A scroll, grid or overlay still needs a full layout.
+    func refreshSelection(from previous: PanelSelection) {
+        let i = selected - offset
+        guard previous.offset == offset, mode.gridCellSize == nil, !mode.detailOnly, overlay == .none,
+              rows.indices.contains(i), !rows[i].isHidden, !selectionView.isHidden else { return refresh() }
+        selectionView.frame = rows[i].frame
+        layoutFooter(height: frame.height)
+        if mode.showsDetail { layoutDetail() }
     }
 
     /// Puts the wanted contents on screen drawing as little as possible. A row already showing what a

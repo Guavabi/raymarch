@@ -57,6 +57,8 @@ final class LineCache {
 /// or typing a letter that leaves the list as it was redraws nothing.
 struct RowContent: Equatable {
     var title = ""
+    /// Only app and command rows may keep their title pixels after they leave the screen.
+    var catalogItem = false
     /// Right-aligned kind, e.g. "Application" or "Command"; empty shows none.
     var kind = ""
     /// Running apps show their kind in the accent color.
@@ -84,7 +86,44 @@ struct RowContent: Equatable {
 
     static func == (a: RowContent, b: RowContent) -> Bool {
         a.image === b.image && a.working == b.working && a.selfModify == b.selfModify && a.finishedAgent == b.finishedAgent && a.blockedAgent == b.blockedAgent && a.badge === b.badge && a.kindWidth == b.kindWidth && a.kindAccent == b.kindAccent && a.busy == b.busy
-            && a.title == b.title && a.kind == b.kind && a.keys == b.keys && a.aliases == b.aliases
+            && a.catalogItem == b.catalogItem && a.title == b.title && a.kind == b.kind && a.keys == b.keys && a.aliases == b.aliases
+    }
+}
+
+/// Patches are immutable. Reassigning the same CGImage also lets Core Animation reuse
+/// its copy. Evict incrementally so running out of space doesn't force a full redraw.
+private final class RowPixels<Key: Hashable> {
+    private let limit: Int
+    private var bytes = 0
+    // Retain the objects whose identities occur in the keys for exactly as long as their pixels.
+    private var entries: [Key: (image: CGImage, icon: CGImage?, line: CTLine?)] = [:]
+    private var order: [Key] = []
+    private var head = 0
+
+    init(limit: Int) { self.limit = limit }
+
+    func clear() {
+        entries.removeAll(keepingCapacity: true)
+        order.removeAll(keepingCapacity: true)
+        bytes = 0
+        head = 0
+    }
+
+    func image(_ key: Key, icon: CGImage?, line: CTLine? = nil, draw: () -> CGImage?) -> CGImage? {
+        if let cached = entries[key] { return cached.image }
+        guard let image = draw() else { return nil }
+        let cost = image.bytesPerRow * image.height
+        guard cost <= limit else { return image }
+        while bytes + cost > limit {
+            let old = entries.removeValue(forKey: order[head])!.image
+            bytes -= old.bytesPerRow * old.height
+            head += 1
+        }
+        if head >= 64 { order.removeFirst(head); head = 0 }
+        order.append(key)
+        entries[key] = (image, icon, line)
+        bytes += cost
+        return image
     }
 }
 
@@ -103,39 +142,46 @@ final class RowStyle {
     let caps: Keycaps
     let spinnerAppearance: NSAppearance?
 
-    /// Most rows share the same few right edges. Keep their pixels across scrolling and
-    /// reordering. A rebuild replaces the style, and a change of display drops the pixels.
+    /// Key by the actual shaped (possibly truncated) line, not by the available room.
+    /// A change to the running indicator or kind column usually leaves the left side intact.
+    private struct LeftKey: Hashable {
+        let line: ObjectIdentifier
+        let icon: ObjectIdentifier?
+        let aliases: [String]
+        let size: CGSize
+        let scale: CGFloat
+    }
     private struct RightKey: Hashable {
         let kind: String
         let accent: Bool
         let kindWidth: CGFloat
         let keys: [String]
         let badge: ObjectIdentifier?
-        let width: CGFloat
+        let size: CGSize
+        let scale: CGFloat
     }
-    private var rightImages: [RightKey: (badge: CGImage?, pixels: CGImage)] = [:]
-    private var rightBytes = 0
+    private let leftImages = RowPixels<LeftKey>(limit: 8 * 1024 * 1024)
+    private let rightImages = RowPixels<RightKey>(limit: 4 * 1024 * 1024)
 
     func clearImages() {
-        rightImages.removeAll(keepingCapacity: true)
-        rightBytes = 0
+        leftImages.clear()
+        rightImages.clear()
     }
 
-    func rightImage(_ c: RowContent, width: CGFloat, draw: () -> CGImage?) -> CGImage? {
+    func leftImage(_ c: RowContent, title: CTLine?, size: CGSize, scale: CGFloat, draw: () -> CGImage?) -> CGImage? {
+        guard c.catalogItem, !c.busy, !c.working, let title else { return draw() }
+        let key = LeftKey(line: ObjectIdentifier(title), icon: c.image.map(ObjectIdentifier.init),
+                          aliases: c.aliases, size: size, scale: scale)
+        return leftImages.image(key, icon: c.image, line: title, draw: draw)
+    }
+
+    func rightImage(_ c: RowContent, size: CGSize, scale: CGFloat, draw: () -> CGImage?) -> CGImage? {
         // Only share the repeated app and command labels. One-off labels like file paths
         // and usernames would just displace these and stay in memory after their rows left.
         guard c.kind == ItemKind.application.label || c.kind == ItemKind.command.label else { return draw() }
         let key = RightKey(kind: c.kind, accent: c.kindAccent, kindWidth: c.kindWidth, keys: c.keys,
-                           badge: c.badge.map(ObjectIdentifier.init), width: width)
-        if let hit = rightImages[key] { return hit.pixels }
-        guard let image = draw() else { return nil }
-        let cost = image.width * image.height * 4, limit = 2 * 1024 * 1024
-        guard cost <= limit else { return image }
-        if rightBytes + cost > limit { clearImages() }
-        // Keep the badge alive as long as its identity is in the key.
-        rightImages[key] = (c.badge, image)
-        rightBytes += cost
-        return image
+                           badge: c.badge.map(ObjectIdentifier.init), size: size, scale: scale)
+        return rightImages.image(key, icon: c.badge, draw: draw)
     }
 
     init(_ a: Config.Appearance, font: NSFont, titleHeight: CGFloat) {
@@ -442,10 +488,14 @@ final class RowView: NSView {
         placeRing(l)
 
         // The left patch is the view's own layer's contents.
-        layer.contentsScale = scale
-        layer.contents = Self.pixels(width: l.leftWidth, height: height, scale: scale, space: space) { ctx in
-            drawLeft(l, in: ctx, scale: scale, ontoClear: true)
+        let leftSize = CGSize(width: l.leftWidth, height: height)
+        let left = style.leftImage(content, title: l.title, size: leftSize, scale: scale) {
+            Self.pixels(width: l.leftWidth, height: height, scale: scale, space: space) { ctx in
+                drawLeft(l, in: ctx, scale: scale, ontoClear: true)
+            }
         }
+        if layer.contentsScale != scale { layer.contentsScale = scale }
+        if layer.contents as AnyObject? !== left { layer.contents = left }
 
         let rightWidth = bounds.width - l.rightX
         guard rightWidth > 0, l.kind != nil || !content.keys.isEmpty else {
@@ -460,7 +510,7 @@ final class RowView: NSView {
             self.right = made
             return made
         }()
-        let image = style.rightImage(content, width: bounds.width) {
+        let image = style.rightImage(content, size: bounds.size, scale: scale) {
             Self.pixels(width: rightWidth, height: height, scale: scale, space: space) { ctx in
                 ctx.translateBy(x: -l.rightX, y: 0)
                 drawRight(l, in: ctx)

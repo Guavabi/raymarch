@@ -18,11 +18,11 @@ final class FilesExtension: LauncherExtension {
 
     /// The last answer and the text it was for.
     private var answered = ""
-    private var hits: [FileSearch.Hit] = []
+    private var hits: [FileRow] = []
     /// The text the newest query is for.
     private var asked = ""
     /// Provisional matches for the current text, reused when another extension refreshes the list.
-    private var shown: [FileSearch.Hit] = []
+    private var shown: [FileRow] = []
     private let runner = Runner()
     /// File icons by type, so a folder of PDFs loads one icon.
     private var icons: [String: NSImage] = [:]
@@ -74,11 +74,11 @@ final class FilesExtension: LauncherExtension {
 
     private func search(_ text: String) {
         asked = text
-        let scopes = scopes, excluded = excluded, limit = maxResults
+        let scopes = scopes, excluded = excluded, limit = maxResults, home = home
         runner.run(text, scopes: scopes) { [weak self] found, generation in
             // Off the main thread: drop the noise and rank, then hand over what will be shown.
             let kept = FileSearch.rank(found.filter { !FileSearch.isNoise($0.path, excluded: excluded) }, for: text)
-            let top = Array(kept.prefix(limit * 2))
+            let top = kept.prefix(limit * 2).map { FileRow($0, home: home) }
             let visible = Array(top.prefix(limit))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -94,24 +94,36 @@ final class FilesExtension: LauncherExtension {
         }
     }
 
-    private func item(_ hit: FileSearch.Hit) -> PanelItem {
-        PanelItem(title: hit.name, image: icon(hit.path),
-                  kind: ItemKind(label: FileSearch.folder(of: hit.path, home: home), standalone: true),
+    private func item(_ hit: FileRow) -> PanelItem {
+        PanelItem(title: hit.name, image: icon(hit.iconKey),
+                  kind: ItemKind(label: hit.folder, standalone: true),
                   restoresFocus: false) { [opener] in
             if !opener(hit.path) { NSWorkspace.shared.open(URL(fileURLWithPath: hit.path)) }
         }
     }
 
-    private func icon(_ path: String) -> NSImage {
-        let ext = (path as NSString).pathExtension.lowercased()
-        var isDir: ObjCBool = false
-        let folder = ext.isEmpty && FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
-        let key = folder ? "/folder" : ext
+    private func icon(_ key: String) -> NSImage {
         if let hit = icons[key] { return hit }
-        let type = folder ? UTType.folder : (UTType(filenameExtension: ext) ?? .data)
+        let type = key == "/folder" ? UTType.folder : (UTType(filenameExtension: key) ?? .data)
         let made = NSWorkspace.shared.icon(for: type)
         icons[key] = made
         return made
+    }
+}
+
+/// Prepare only the top hits on the Spotlight queue. Reusing the last answer as
+/// the user types must never stat an extensionless file on the main thread.
+private struct FileRow: Equatable, Sendable {
+    let path: String, name: String, folder: String, iconKey: String
+
+    init(_ hit: FileSearch.Hit, home: String) {
+        path = hit.path
+        name = hit.name
+        folder = FileSearch.folder(of: path, home: home)
+        let ext = (path as NSString).pathExtension.lowercased()
+        var isDir: ObjCBool = false
+        let directory = ext.isEmpty && FileManager.default.fileExists(atPath: hit.path, isDirectory: &isDir) && isDir.boolValue
+        iconKey = directory ? "/folder" : ext
     }
 }
 

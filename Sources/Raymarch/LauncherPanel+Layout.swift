@@ -16,7 +16,7 @@ extension LauncherPanel {
         makeFirstResponder(input)
         if let editor = input.currentEditor() as? NSTextView {
             editor.insertionPointColor = NSColor(config.appearance.foreground)
-            editor.selectedRange = NSRange(location: (input.stringValue as NSString).length, length: 0)
+            editor.selectedRange = NSRange(location: editor.string.utf16.count, length: 0)
         }
         if overlay == .actions { focusMenu(clear: false) }
     }
@@ -34,7 +34,7 @@ extension LauncherPanel {
         makeFirstResponder(menuField)
         if let editor = menuField.currentEditor() as? NSTextView {
             editor.insertionPointColor = NSColor(config.appearance.foreground)
-            editor.selectedRange = NSRange(location: (menuField.stringValue as NSString).length, length: 0)
+            editor.selectedRange = NSRange(location: editor.string.utf16.count, length: 0)
         }
     }
 
@@ -45,7 +45,7 @@ extension LauncherPanel {
         makeFirstResponder(input)
         if let editor = input.currentEditor() as? NSTextView {
             editor.insertionPointColor = NSColor(config.appearance.foreground)
-            editor.selectedRange = NSRange(location: (input.stringValue as NSString).length, length: 0)
+            editor.selectedRange = NSRange(location: editor.string.utf16.count, length: 0)
         }
     }
 

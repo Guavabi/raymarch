@@ -142,10 +142,12 @@ extension AppDelegate {
         lastScan = Date()
         importStamps = currentImportStamps()
         watchSearchPaths()
-        let search = config.search
+        let search = config.search, previous = apps
         let imports = config.shortcutImports, manual = config.appShortcuts
         Task.detached(priority: .userInitiated) {
             let found = AppIndex.scan(paths: search.paths, maxDepth: search.maxDepth)
+            let indexed: [String: String] = found == previous ? [:] : Swift.Dictionary(
+                found.map { ($0.path, RunningApps.resolve($0.path)) }, uniquingKeysWith: { first, _ in first })
             let shortcuts = ShortcutImport.suggestions(ShortcutImport.load(paths: imports), manual: manual, apps: found) {
                 Bundle(path: $0)?.bundleIdentifier
             }
@@ -157,11 +159,14 @@ extension AppDelegate {
                     }
                 }
                 guard found != self.apps else { return }
-                let points = LauncherPanel.iconPoints(self.config)
-                let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+                RunningApps.shared.remember(indexed)
+                let points = LauncherPanel.iconPoints(self.panel.config)
+                let scale = self.panel.backingScaleFactor
                 let paths = found.map(\.path)
                 let space = self.panel.pixelSpace
-                Task.detached(priority: .utility) { IconCache.shared.preload(paths, points: points, scale: scale, space: space) }
+                if self.config.appearance.showIcons {
+                    Task.detached(priority: .utility) { IconCache.shared.preload(paths, points: points, scale: scale, space: space) }
+                }
                 self.apps = found
                 if self.panel.isVisible { if self.panel.mode.name == "apps" { self.panel.requery() } } else { self.prewarm() }
             }

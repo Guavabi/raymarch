@@ -15,14 +15,14 @@ extension LauncherPanel {
         }
         switch overlay {
         case .actions:
-            let entries = shownEntries
             let search = config.appearance.actionsSearch
             // The actions key closes the menu before anything else, clear with the same key or not.
             if k.actions.contains(combo) { overlay = .none; refresh() }
-            else if k.next.contains(combo) { menuSelected = (menuSelected + 1) % max(1, entries.count); refresh() }
-            else if k.previous.contains(combo) { menuSelected = (menuSelected - 1 + entries.count) % max(1, entries.count); refresh() }
-            else if k.launch.contains(combo), menuSelected < entries.count {
-                if mode.allowsLaunchRepeat || !event.isARepeat { entries[menuSelected].run() }
+            else if k.next.contains(combo) { moveMenuSelection(1) }
+            else if k.previous.contains(combo) { moveMenuSelection(-1) }
+            else if k.launch.contains(combo) {
+                let entries = shownEntries
+                if menuSelected < entries.count, mode.allowsLaunchRepeat || !event.isARepeat { entries[menuSelected].run() }
             }
             else if k.setHotkey.contains(combo) { recordSelected() }
             else if k.disableCommand.contains(combo), selected < results.count, results[selected].disable != nil { disableSelected() }
@@ -37,7 +37,12 @@ extension LauncherPanel {
                 forceKill()
             }
             else if let how = appControl(for: combo) { control(how) }
-            else if k.clear.contains(combo), !menuQuery.isEmpty { menuField.stringValue = ""; menuQuery = ""; menuSelected = 0; refresh() }
+            else if k.clear.contains(combo), !menuQuery.isEmpty {
+                menuField.stringValue = ""
+                menuQuery = ""
+                menuSelected = 0
+                layoutMenu(height: frame.height)
+            }
             else if k.close.contains(combo) { overlay = .none; refresh() }
             // Other keys are typing for the menu's search field.
             else if search { return event }
@@ -135,7 +140,7 @@ extension LauncherPanel {
         guard let next = selection.moving(by: delta, resultCount: results.count, visibleRows: gridLayout?.capacity ?? rows.count) else { return }
         selected = next.selected
         offset = next.offset
-        refresh()
+        refreshSelection(from: selection)
     }
 
     /// Moves the list and the selection together by a third of the rows on screen, like vim's ctrl-u and
@@ -149,7 +154,7 @@ extension LauncherPanel {
         guard let next = selection.paging(direction: direction, resultCount: results.count, visibleRows: rows.count) else { return }
         selected = next.selected
         offset = next.offset
-        refresh()
+        refreshSelection(from: selection)
     }
 
     private func scrollGrid(_ grid: PanelGrid, by distance: Int, moveSelection: Bool) {
@@ -283,7 +288,7 @@ extension LauncherPanel {
     private func searchKeepingSelection() {
         let ids = results.selectionIDs
         let id = ids.flatMap { $0.indices.contains(selected) ? $0[selected] : nil }
-        query = input.stringValue
+        query = inputText
         results = mode.search(query)
         if let id, let index = results.selectionIDs?.firstIndex(of: id) { selected = index }
         else { selected = min(selected, max(0, results.count - 1)) }
@@ -297,9 +302,9 @@ extension LauncherPanel {
 
     func controlTextDidChange(_ obj: Notification) {
         guard obj.object as? NSTextField === menuField else { return requery() }
-        menuQuery = menuField.stringValue
+        menuQuery = menuField.currentEditor()?.string ?? menuField.stringValue
         menuSelected = 0
-        refresh()
+        layoutMenu(height: frame.height)
     }
 
     /// Re-runs the search for the current text, e.g. after typing or a rescan.
@@ -310,7 +315,7 @@ extension LauncherPanel {
     }
 
     func requery() {
-        query = input.stringValue
+        query = inputText
         results = mode.search(query)
         selected = 0
         offset = 0

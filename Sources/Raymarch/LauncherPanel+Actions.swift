@@ -39,8 +39,6 @@ extension LauncherPanel {
         let statusWidth = statusText.isEmpty ? 0 : min(ceil(status.intrinsicContentSize.width), a.width / 2)
         let leftLimit = left + (statusWidth > 0 ? statusWidth + pad * 2 : 0)
         let available = actionsLabel.frame.minX - pad * 2 - leftLimit
-        footerHints.forEach { $0.label.isHidden = true; $0.keys.isHidden = true }
-        footerHints = []
         var groups: [(NSTextField, KeycapsView, CGFloat, () -> Void)] = []
         var used: CGFloat = 0
         for entry in shownEntries {
@@ -57,6 +55,10 @@ extension LauncherPanel {
                 caps.textColor = actionsKeys.textColor
                 caps.borderColor = actionsKeys.borderColor
                 caps.keys = entry.keys
+                label.wantsLayer = true
+                caps.wantsLayer = true
+                label.layerContentsRedrawPolicy = .onSetNeedsDisplay
+                caps.layerContentsRedrawPolicy = .onSetNeedsDisplay
                 label.isHidden = true
                 caps.isHidden = true
                 footer.addSubview(label)
@@ -69,6 +71,13 @@ extension LauncherPanel {
             used += w + (groups.isEmpty ? 0 : pad * 2)
             groups.append((label, caps, w, entry.run))
         }
+        // Hiding and immediately showing a shared hint invalidates AppKit's display cycle
+        // twice. Keep it in place and replace only its action when the selection changes.
+        for hint in footerHints where !groups.contains(where: { $0.0 === hint.label }) {
+            hint.label.isHidden = true
+            hint.keys.isHidden = true
+        }
+        footerHints.removeAll(keepingCapacity: true)
         var right = actionsLabel.frame.minX - pad * 2
         for (label, caps, w, run) in groups.reversed() {
             let x = right - w
@@ -76,14 +85,26 @@ extension LauncherPanel {
             label.frame = NSRect(x: x, y: ((fh - ls.height) / 2).rounded(), width: ls.width, height: ceil(ls.height))
             caps.frame = NSRect(x: label.frame.maxX + pad, y: ((fh - ks.height) / 2).rounded(),
                                 width: ceil(ks.width), height: ceil(ks.height))
-            caps.isHidden = caps.keys.isEmpty
-            label.isHidden = false
+            if caps.isHidden != caps.keys.isEmpty { caps.isHidden = caps.keys.isEmpty }
+            if label.isHidden { label.isHidden = false }
             footerHints.insert((label, caps, run), at: 0)
             right = x - pad * 2
         }
         let sh = ceil(status.intrinsicContentSize.height)
         status.frame = NSRect(x: left, y: ((fh - sh) / 2).rounded(),
                               width: max(0, right - left), height: sh)
+    }
+
+    /// Arrow keys only change the two highlights. Filtering or changing the item
+    /// still lays out the menu and all its shortcuts.
+    func moveMenuSelection(_ delta: Int) {
+        let count = shownEntries.count
+        guard count > 1 else { return }
+        if menuRows.indices.contains(menuSelected) { menuRows[menuSelected].layer?.backgroundColor = NSColor.clear.cgColor }
+        menuSelected = (menuSelected + delta + count) % count
+        if menuRows.indices.contains(menuSelected) {
+            menuRows[menuSelected].layer?.backgroundColor = NSColor(config.appearance.selection).cgColor
+        }
     }
 
     func layoutMenu(height: CGFloat) {
@@ -128,7 +149,7 @@ extension LauncherPanel {
             row.isHidden = i >= entries.count
             guard i < entries.count else { continue }
             row.frame = NSRect(x: pad / 2, y: pad / 2 + CGFloat(i) * rowH, width: width - pad, height: rowH)
-            row.label.stringValue = entries[i].title
+            if row.label.stringValue != entries[i].title { row.label.stringValue = entries[i].title }
             row.label.textColor = NSColor(recording && i == 1 ? a.accent : noMatch ? a.dimmed : a.foreground)
             row.shortcut.keys = entries[i].keys
             row.shortcut.isHidden = entries[i].keys.isEmpty
