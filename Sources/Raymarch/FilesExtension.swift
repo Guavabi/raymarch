@@ -97,7 +97,8 @@ final class FilesExtension: LauncherExtension {
     private func item(_ hit: FileRow) -> PanelItem {
         PanelItem(title: hit.name, image: icon(hit.iconKey),
                   kind: ItemKind(label: hit.folder, standalone: true),
-                  restoresFocus: false) { [opener] in
+                  restoresFocus: false,
+                  copy: hit.isDirectory ? PanelItem.copyPath(hit.path) : nil) { [opener] in
             if !opener(hit.path) { NSWorkspace.shared.open(URL(fileURLWithPath: hit.path)) }
         }
     }
@@ -115,6 +116,7 @@ final class FilesExtension: LauncherExtension {
 /// the user types must never stat an extensionless file on the main thread.
 private struct FileRow: Equatable, Sendable {
     let path: String, name: String, folder: String, iconKey: String
+    let isDirectory: Bool
 
     init(_ hit: FileSearch.Hit, home: String) {
         path = hit.path
@@ -122,8 +124,8 @@ private struct FileRow: Equatable, Sendable {
         folder = FileSearch.folder(of: path, home: home)
         let ext = (path as NSString).pathExtension.lowercased()
         var isDir: ObjCBool = false
-        let directory = ext.isEmpty && FileManager.default.fileExists(atPath: hit.path, isDirectory: &isDir) && isDir.boolValue
-        iconKey = directory ? "/folder" : ext
+        isDirectory = FileManager.default.fileExists(atPath: hit.path, isDirectory: &isDir) && isDir.boolValue
+        iconKey = ext.isEmpty && isDirectory ? "/folder" : ext
     }
 }
 

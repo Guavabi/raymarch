@@ -133,7 +133,8 @@ extension Config {
     set_alias = ["cmd+e"]
     # On an entry of passwords:search, passwords:username or keepassxc:search: copy the password (or the
     # user name) and do not paste it (Actions > Copy Password). On a saved network of wifi:join: copy its
-    # password. In symbols:emoji and symbols:unicode: copy the symbol. With text selected in the search field, cmd+c copies that text.
+    # password. In symbols:emoji and symbols:unicode: copy the symbol. On a directory: copy its path
+    # (Actions > Copy Path). With text selected in the search field, cmd+c copies that text.
     copy = ["cmd+c"]
     # On an app, with [extensions.uninstall] on: show what uninstalling it removes (Actions > Uninstall).
     # Nothing is removed before Enter in that view.

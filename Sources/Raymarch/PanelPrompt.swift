@@ -131,7 +131,8 @@ struct PanelPrompt {
         func row(_ f: Found, isFolder: Bool) -> PanelItem {
             let folder = FileSearch.folder(of: f.path, home: NSHomeDirectory())
             if isFolder {
-                return PanelItem(title: f.name + "/", iconPath: f.path, kind: ItemKind(label: "Open folder", standalone: true), keepsOpen: true) {
+                return PanelItem(title: f.name + "/", iconPath: f.path, kind: ItemKind(label: "Open folder", standalone: true), keepsOpen: true,
+                                 copy: PanelItem.copyPath(f.path)) {
                     host.setQuery((f.path as NSString).abbreviatingWithTildeInPath + "/")
                 }
             }

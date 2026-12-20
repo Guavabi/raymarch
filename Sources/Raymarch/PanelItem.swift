@@ -81,7 +81,7 @@ struct PanelItem {
     var disable: (() -> String)? = nil
     /// What the set_alias keybind does on a saved link: opens the view that takes its alias.
     var setAlias: (() -> Void)? = nil
-    /// What the copy keybind (⌘C) does, and its name in the footer: copies what Enter pastes, with no paste.
+    /// What the copy keybind (⌘C) does, and its name in the footer: copies what Enter pastes, with no paste, or a directory's path.
     var copy: (title: String, run: () -> Void)? = nil
     /// The name of the main action in the Actions menu.
     var launchTitle = "Open"
@@ -90,6 +90,14 @@ struct PanelItem {
     /// Context actions offered in ⌘K and through their own shortcuts.
     var extraActions: [PanelAction] = []
     let action: () -> Void
+
+    /// The copy action of a directory: puts its full path on the clipboard.
+    static func copyPath(_ path: String) -> (title: String, run: () -> Void) {
+        ("Copy Path", {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(path, forType: .string)
+        })
+    }
 }
 
 struct PanelAction {
