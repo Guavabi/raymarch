@@ -94,10 +94,12 @@ extension AppDelegate {
         do {
             // Reopening normally needs just one stat. Resolve the config location and
             // create the defaults only on first use or if the file disappeared.
-            if let configURL, let attributes = try? FileManager.default.attributesOfItem(atPath: configURL.path),
+            // Stat the file a symlinked config.toml points to: the link's own date never changes.
+            if let configURL,
+               let attributes = try? FileManager.default.attributesOfItem(atPath: configURL.resolvingSymlinksInPath().path),
                attributes[.modificationDate] as? Date == configModified { return false }
             let url = try ConfigLocation.ensureExists()
-            let modified = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+            let modified = try FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.modificationDate] as? Date
             configURL = url
             configModified = modified
             config = try Config.load(from: url)
