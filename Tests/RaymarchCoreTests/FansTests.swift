@@ -12,6 +12,9 @@ import SMC
         #expect(Fans.parse("100%") == .maximum)
         #expect(Fans.parse("Max") == .maximum)
         #expect(Fans.parse("auto") == .automatic)
+        #expect(Fans.parse("low") == .level(Fans.defaultLevels[0]))
+        #expect(Fans.parse("Med") == .level(Fans.defaultLevels[1]))
+        #expect(Fans.parse("high", levels: [Fans.Level(name: "high", percent: 90)]) == .level(Fans.Level(name: "high", percent: 90)))
         for bad in ["", "fast", "-5", "120%", "99999", "nan", "%"] { #expect(Fans.parse(bad) == nil) }
     }
 
@@ -19,12 +22,14 @@ import SMC
         #expect(Fans.rpm(.rpm(1000), minimum: 2317, maximum: 6800) == 2317)
         #expect(Fans.rpm(.rpm(9000), minimum: 2317, maximum: 6800) == 6800)
         #expect(Fans.rpm(.percent(50), minimum: 2000, maximum: 6000) == 4000)
+        #expect(Fans.rpm(.level(Fans.Level(name: "low", percent: 20)), minimum: 2000, maximum: 6000) == 2800)
         #expect(Fans.rpm(.maximum, minimum: 2000, maximum: 6000) == 6000)
         #expect(Fans.rpm(.automatic, minimum: 2000, maximum: 6000) == nil)
     }
 
     @Test func describesFans() {
         #expect(Fans.title(.rpm(3000), fans: 2) == "Set fans to 3,000 rpm")
+        #expect(Fans.title(.level(Fans.defaultLevels[2]), fans: 2) == "Set fans to high (80%)")
         #expect(Fans.title(.percent(60), fans: 1) == "Set the fan to 60%")
         #expect(Fans.label(actual: 2401.6, target: 0, manual: false) == "2,402 rpm · auto")
         #expect(Fans.label(actual: 3000, target: 3000, manual: true) == "3,000 rpm · manual, 3,000 rpm")
@@ -43,9 +48,10 @@ import SMC
         #expect(SMCValue.decode(type: "ch8*", bytes: [65]) == nil)
     }
 
-    @Test func extensionIsDocumentedAndOff() {
+    @Test func extensionIsDocumentedAndOff() throws {
         #expect(Config.standard.extensions["fans"]?.enabled == false)
-        for id in ["fans:control", "fans:auto", "fans:max"] {
+        #expect(try Config.standard.extensions["fans"]?.double("medium") == 50)
+        for id in ["fans:control", "fans:auto", "fans:max", "fans:low", "fans:medium", "fans:high"] {
             #expect(CommandDescriptions.all[id] != nil)
             #expect(Config.standard.commandSymbols[id] != nil)
         }

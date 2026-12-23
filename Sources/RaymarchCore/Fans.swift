@@ -8,12 +8,29 @@ public enum Fans {
         case rpm(Double)
         /// 0–100 of each fan's range, from its minimum to its maximum.
         case percent(Double)
+        /// A named percentage of the range, e.g. low at 20%.
+        case level(Level)
     }
 
-    /// "3000", "3,000 rpm", "60%", "max", "auto"; nil for anything else.
-    public static func parse(_ text: String) -> Target? {
+    public struct Level: Equatable, Sendable {
+        /// "low", "medium" or "high": the name of its command (fans:low) and setting.
+        public let name: String
+        public let percent: Double
+        public init(name: String, percent: Double) { self.name = name; self.percent = percent }
+        public static let names = ["low", "medium", "high"]
+        /// What may be typed for it besides its name.
+        var aliases: [String] { name == "medium" ? ["med", "mid"] : name == "high" ? ["hi"] : [] }
+    }
+
+    /// The default levels: low 20%, medium 50%, high 80%.
+    public static let defaultLevels = [Level(name: "low", percent: 20), Level(name: "medium", percent: 50),
+                                       Level(name: "high", percent: 80)]
+
+    /// "3000", "3,000 rpm", "60%", "low", "medium", "high", "max", "auto"; nil for anything else.
+    public static func parse(_ text: String, levels: [Level] = defaultLevels) -> Target? {
         var t = text.lowercased().trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return nil }
+        if let level = levels.first(where: { $0.name == t || $0.aliases.contains(t) }) { return .level(level) }
         if ["auto", "automatic", "default", "system"].contains(t) { return .automatic }
         if ["max", "maximum", "full", "100%"].contains(t) { return .maximum }
         if t.hasSuffix("%") {
@@ -35,6 +52,7 @@ public enum Fans {
         case .maximum: return hi
         case .rpm(let r): return min(max(r, minimum), hi)
         case .percent(let p): return (minimum + (hi - minimum) * p / 100).rounded()
+        case .level(let l): return rpm(.percent(l.percent), minimum: minimum, maximum: maximum)
         }
     }
 
@@ -55,6 +73,7 @@ public enum Fans {
         case .maximum: return "Run \(subject) at full speed"
         case .rpm(let r): return "Set \(subject) to \(speed(r))"
         case .percent(let p): return "Set \(subject) to \(Int(p))%"
+        case .level(let l): return "Set \(subject) to \(l.name) (\(Int(l.percent))%)"
         }
     }
 

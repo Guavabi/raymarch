@@ -46,6 +46,9 @@ public enum CommandDescriptions {
         "wifi:join": "Join a Wi-Fi network; connect to wireless internet, list networks",
         "fans:control": "Show fan speeds and set them; fan control, cooling, rpm, make the fans louder or quieter",
         "fans:auto": "Let macOS control the fans again; automatic fan speed",
+        "fans:low": "Run the fans slowly; low fan speed, quiet cooling",
+        "fans:medium": "Run the fans at half speed; medium fan speed",
+        "fans:high": "Run the fans fast; high fan speed, strong cooling",
         "fans:max": "Run the fans at full speed; maximum cooling, blast the fans",
         "bluetooth:devices": "List paired Bluetooth devices and battery levels. Connect or disconnect wireless headphones, keyboards, mice and other accessories",
 

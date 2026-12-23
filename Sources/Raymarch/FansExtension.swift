@@ -13,6 +13,7 @@ final class FansExtension: LauncherExtension {
     private var enabled = false
     private var refresh = 2.0
     private var resetOnQuit = true
+    private var levels = Fans.defaultLevels
     private var showing = false
     private var watching: Task<Void, Never>?
     private lazy var smc: SMC? = try? SMC()
@@ -37,6 +38,11 @@ final class FansExtension: LauncherExtension {
     func apply(_ s: ExtensionSettings) throws {
         refresh = max(0.5, try s.double("refresh"))
         resetOnQuit = try s.bool("reset_on_quit")
+        levels = try Fans.Level.names.map { name in
+            let p = try s.double(name)
+            guard (0...100).contains(p) else { throw ConfigError("'extensions.fans.\(name)' must be 0 to 100") }
+            return Fans.Level(name: name, percent: p)
+        }
         enabled = true
     }
 
@@ -52,7 +58,9 @@ final class FansExtension: LauncherExtension {
             Command(id: "control", keepsOpen: true) { [unowned self] in open() },
             Command(id: "auto") { [unowned self] in change(.automatic, index: nil, fromRoot: true) },
             Command(id: "max") { [unowned self] in change(.maximum, index: nil, fromRoot: true) },
-        ]
+        ] + levels.map { level in
+            Command(id: level.name) { [unowned self] in change(.level(level), index: nil, fromRoot: true) }
+        }
     }
 
     private func open(_ query: String = "") {
@@ -105,7 +113,7 @@ final class FansExtension: LauncherExtension {
     // MARK: The list
 
     private var listMode: PanelMode {
-        PanelMode(name: Self.listName, placeholder: "type a speed: 3000, 60%, max, auto") { [unowned self] query in
+        PanelMode(name: Self.listName, placeholder: "type a speed: low, medium, high, max, auto, 3000, 60%") { [unowned self] query in
             PanelResults(rows(for: query))
         } onClose: { [unowned self] in
             stopWatching()
@@ -128,7 +136,7 @@ final class FansExtension: LauncherExtension {
                                   kind: ItemKind(label: "Asks for an administrator password", standalone: true),
                                   keepsOpen: true) { [unowned self] in install(query) })
         }
-        let typed = Fans.parse(query)
+        let typed = Fans.parse(query, levels: levels)
         if let typed {
             rows.append(targetRow(typed))
         }
@@ -143,7 +151,7 @@ final class FansExtension: LauncherExtension {
             })
         }
         if typed == nil {
-            let fixed: [Fans.Target] = [.automatic, .maximum]
+            let fixed: [Fans.Target] = [.automatic] + levels.map { .level($0) } + [.maximum]
             let q = query.trimmingCharacters(in: .whitespaces).lowercased()
             rows += fixed.map(targetRow).filter { q.isEmpty || $0.title.lowercased().contains(q) }
         }
@@ -155,6 +163,9 @@ final class FansExtension: LauncherExtension {
         switch target {
         case .automatic: symbol = host.symbol(Self.qualified("auto"), "fan.badge.automatic")
         case .maximum: symbol = host.symbol(Self.qualified("max"), "wind")
+        case .level(let l):
+            let needle = ["low": "33", "medium": "50", "high": "67"][l.name] ?? "50"
+            symbol = host.symbol(Self.qualified(l.name), "gauge.with.dots.needle.\(needle)percent")
         default: symbol = "gauge.with.dots.needle.67percent"
         }
         return PanelItem(title: Fans.title(target, fans: fans.count), symbol: symbol, keepsOpen: true) { [unowned self] in
