@@ -1,6 +1,6 @@
 Always pull changes from remote and reconcile before making changes. 
 Always commit your changes. Always rebuild and rerun after changes.
-Whenever you release a moderate sized feature with no major issues, automatically upgrade the homebrew tab.
+This fork is for personal use only: never release or update the Homebrew tap (no `make release`) unless the user asks.
 When restarting raymarch always make sure there's only one (newest) version running at a time.
 
 # Multi-Agent Git Protocol
