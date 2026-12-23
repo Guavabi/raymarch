@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RexExtension(host: extensionHost), TaildropExtension(host: extensionHost),
         AirDropExtension(host: extensionHost), HerdrExtension(host: extensionHost), TranscribeExtension(host: extensionHost),
         SystemSettingsExtension(host: extensionHost), MenuBarExtension(host: extensionHost), WiFiExtension(host: extensionHost),
-        BluetoothExtension(host: extensionHost),
+        BluetoothExtension(host: extensionHost), FansExtension(host: extensionHost),
         SemanticExtension(host: extensionHost), AskExtension(host: extensionHost), DownloadsExtension(host: extensionHost),
         SteamExtension(host: extensionHost), uninstaller,
     ]

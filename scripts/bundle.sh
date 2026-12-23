@@ -16,11 +16,14 @@ BUNDLE_ID=${BUNDLE_ID:-dev.raymarch.Raymarch}
 
 [ -f Vendor/Lua/onelua.c ] || git submodule update --init
 swift build -c release --product raymarch
+swift build -c release --product raymarch-fan
 BIN="$(swift build -c release --show-bin-path)/raymarch"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/raymarch"
+# Fan speeds: the fans extension installs this setuid root, since only root may write to the SMC.
+cp "$(dirname "$BIN")/raymarch-fan" "$APP/Contents/MacOS/raymarch-fan"
 cp assets/Unicode-LICENSE.txt assets/Lua-LICENSE.txt "$APP/Contents/Resources/"
 cp -R plugins "$APP/Contents/Resources/"
 # Standalone Lua for user commands on Macs without a package manager.
@@ -105,7 +108,7 @@ case "${IDENTITY:-self}" in
         set -- ;;
   *)    set -- ;;
 esac
-for target in "$APP/Contents/Helpers/lua" "$APP"; do
+for target in "$APP/Contents/Helpers/lua" "$APP/Contents/MacOS/raymarch-fan" "$APP"; do
   codesign --force --options runtime --sign "$IDENTITY" "$@" "$target"
 done
 echo "$APP"

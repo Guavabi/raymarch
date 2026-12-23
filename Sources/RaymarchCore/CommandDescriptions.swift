@@ -44,6 +44,9 @@ public enum CommandDescriptions {
         "clipboard:history": "Show what was copied before; clipboard history, paste an old copy",
         "clipboard:typewrite": "Type the copied text as key presses, for places where paste does not work",
         "wifi:join": "Join a Wi-Fi network; connect to wireless internet, list networks",
+        "fans:control": "Show fan speeds and set them; fan control, cooling, rpm, make the fans louder or quieter",
+        "fans:auto": "Let macOS control the fans again; automatic fan speed",
+        "fans:max": "Run the fans at full speed; maximum cooling, blast the fans",
         "bluetooth:devices": "List paired Bluetooth devices and battery levels. Connect or disconnect wireless headphones, keyboards, mice and other accessories",
 
         "passwords:search": "Find a saved password and copy it; login credentials, password manager",

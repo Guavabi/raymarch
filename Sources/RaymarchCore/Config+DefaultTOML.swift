@@ -263,6 +263,9 @@ extension Config {
     "airdrop:receive" = "tray.and.arrow.down"
     "wifi:join" = "wifi"
     "bluetooth:devices" = "antenna.radiowaves.left.and.right"
+    "fans:control" = "fan"
+    "fans:auto" = "fan.badge.automatic"
+    "fans:max" = "wind"
     "downloads:show_last" = "arrow.down.doc"
     "downloads:show_last_media" = "photo.on.rectangle"
 
@@ -547,6 +550,17 @@ extension Config {
     # the battery level when macOS reports it.
     [extensions.bluetooth]
     enabled = true
+
+    # Fans: fans:control lists the fans with their speeds. Type a speed (3000, 3000 rpm, 60% of the
+    # fan's range, max, auto) and press Enter to run every fan at it, or Enter on one fan to set only
+    # that one; each speed is kept within the fan's range. fans:max runs them at full speed and
+    # fans:auto gives them back to macOS. Setting a speed needs root: the first time, Raymarch asks for
+    # an administrator password to install its helper, setuid root, at
+    # /Library/PrivilegedHelperTools/dev.raymarch.fan (reinstalled when it changes).
+    [extensions.fans]
+    enabled = false
+    refresh = 2          # seconds between readings while the list is open
+    reset_on_quit = true # give the fans back to macOS when Raymarch quits after setting them
 
     # AI: ai:ask asks a local chat model one question, e.g. Qwen in oMLX on this Mac; nothing
     # leaves the Mac. Type the question and press Return (from the root search, its hotkey or Return on
